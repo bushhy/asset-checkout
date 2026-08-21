@@ -13,4 +13,4 @@ RUN addgroup --system kiosk && adduser --system --ingroup kiosk kiosk \
 USER kiosk
 
 EXPOSE 8000
-CMD ["sh", "-c", "flask --app run.py init-db && if [ \"${RESET_DEMO_DATA_ON_RELEASE:-0}\" = \"1\" ]; then flask --app run.py reset-demo-data --slug \"${DEMO_SITE_SLUG:-main}\" --release \"${APP_VERSION}\"; fi && exec gunicorn --bind 0.0.0.0:${PORT} --workers 2 --threads 4 --access-logfile - run:app"]
+CMD ["sh", "-c", "flask --app run.py migrate-db && if [ \"${RESET_DEMO_DATA_ON_RELEASE:-0}\" = \"1\" ]; then flask --app run.py reset-demo-data --slug \"${DEMO_SITE_SLUG:-main}\" --release \"${APP_VERSION}\"; fi && exec gunicorn --bind 0.0.0.0:${PORT} --workers 2 --threads 4 --access-logfile - run:app"]

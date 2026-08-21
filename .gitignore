@@ -16,6 +16,8 @@ instance/
 .coverage
 .coverage.*
 htmlcov/
+playwright-report/
+test-results/
 dist/
 build/
 *.egg-info/

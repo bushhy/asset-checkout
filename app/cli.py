@@ -4,20 +4,155 @@ import re
 
 import click
 from flask import Flask
+from flask_migrate import stamp, upgrade
+from sqlalchemy import inspect
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .extensions import db
 from .models import Device, DeviceStatus, Site, SiteAdminCredential, Transaction
 
 SLUG_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+LEGACY_BASELINE_REVISION = "0001_baseline"
+LEGACY_AUTH_REVISION = "0002_auth_attempts"
+LEGACY_TABLE_COLUMNS = {
+    "sites": {
+        "id",
+        "slug",
+        "display_name",
+        "password_hash",
+        "settings",
+        "active",
+        "created_at",
+        "updated_at",
+    },
+    "site_admin_credentials": {
+        "site_id",
+        "password_hash",
+        "created_at",
+        "updated_at",
+    },
+    "devices": {
+        "id",
+        "barcode",
+        "asset_tag",
+        "serial_number",
+        "device_type",
+        "site_id",
+        "status",
+        "current_employee_number",
+        "checked_out_at",
+        "created_at",
+        "updated_at",
+        "notes",
+        "archived_at",
+    },
+    "transactions": {
+        "id",
+        "device_id",
+        "site_id",
+        "employee_number",
+        "action",
+        "occurred_at",
+        "metadata",
+    },
+}
+LEGACY_REQUIRED_INDEXES = {
+    "sites": {"ix_sites_slug"},
+    "devices": {
+        "ix_devices_asset_tag",
+        "ix_devices_serial_number",
+        "ix_devices_site_id",
+    },
+    "transactions": {
+        "ix_transactions_device_id",
+        "ix_transactions_site_id",
+        "ix_transactions_site_time",
+    },
+}
+AUTH_ATTEMPT_COLUMNS = {"id", "key_hash", "attempted_at"}
+
+
+def _validate_legacy_schema(inspector, table_names: set[str]) -> bool:
+    errors = []
+    for table, expected_columns in LEGACY_TABLE_COLUMNS.items():
+        if table not in table_names:
+            errors.append(f"missing table {table}")
+            continue
+        actual_columns = {column["name"] for column in inspector.get_columns(table)}
+        missing_columns = expected_columns - actual_columns
+        if missing_columns:
+            errors.append(
+                f"{table} missing columns {', '.join(sorted(missing_columns))}"
+            )
+
+    for table, expected_indexes in LEGACY_REQUIRED_INDEXES.items():
+        if table not in table_names:
+            continue
+        actual_indexes = {index["name"] for index in inspector.get_indexes(table)}
+        missing_indexes = expected_indexes - actual_indexes
+        if missing_indexes:
+            errors.append(
+                f"{table} missing indexes {', '.join(sorted(missing_indexes))}"
+            )
+
+    has_auth_attempts = "auth_attempts" in table_names
+    if has_auth_attempts:
+        actual_columns = {
+            column["name"] for column in inspector.get_columns("auth_attempts")
+        }
+        missing_columns = AUTH_ATTEMPT_COLUMNS - actual_columns
+        if missing_columns:
+            errors.append(
+                "auth_attempts missing columns "
+                + ", ".join(sorted(missing_columns))
+            )
+        actual_indexes = {
+            index["name"] for index in inspector.get_indexes("auth_attempts")
+        }
+        if "ix_auth_attempts_key_time" not in actual_indexes:
+            errors.append("auth_attempts missing index ix_auth_attempts_key_time")
+
+    if errors:
+        raise click.ClickException(
+            "Existing database does not match a supported pre-migration schema: "
+            + "; ".join(errors)
+        )
+    return has_auth_attempts
+
+
+def _migrate_database() -> None:
+    inspector = inspect(db.engine)
+    table_names = set(inspector.get_table_names())
+    application_tables = set(LEGACY_TABLE_COLUMNS) | {"auth_attempts"}
+
+    if "alembic_version" in table_names:
+        upgrade()
+    elif not (table_names & application_tables):
+        upgrade()
+    else:
+        has_auth_attempts = _validate_legacy_schema(inspector, table_names)
+        stamp(
+            revision=(
+                LEGACY_AUTH_REVISION
+                if has_auth_attempts
+                else LEGACY_BASELINE_REVISION
+            )
+        )
+        upgrade()
+
+    click.echo("Database migrations are current.")
 
 
 def register_commands(app: Flask) -> None:
     @app.cli.command("init-db")
     def init_db():
-        """Create missing database tables without deleting data."""
-        db.create_all()
-        click.echo("Database tables are ready.")
+        """Compatibility alias for migrate-db."""
+        _migrate_database()
+
+    @app.cli.command("migrate-db")
+    def migrate_db():
+        """Upgrade a fresh or existing database to the latest revision."""
+        _migrate_database()
 
     @app.cli.command("create-site")
     @click.option("--slug", prompt=True, help="URL-safe identifier, such as north-hub.")

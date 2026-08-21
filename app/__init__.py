@@ -8,7 +8,7 @@ from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from .extensions import csrf, db
+from .extensions import csrf, db, migrate
 
 
 INSECURE_SESSION_SECRETS = {
@@ -78,6 +78,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     os.makedirs(app.instance_path, exist_ok=True)
     db.init_app(app)
+    migrate.init_app(app, db)
     csrf.init_app(app)
 
     @app.after_request

@@ -22,7 +22,7 @@ Live demo: [asset-demo.bushhy.dev/site/main](https://asset-demo.bushhy.dev/site/
 - Dedicated atomic CSV import with downloadable template, plus CSV export
 - SQLite by default and PostgreSQL support through SQLAlchemy
 - CSRF protection, signed secure-by-default sessions, validation, and password attempt throttling
-- Docker deployment, demo data, and automated workflow tests
+- Docker deployment, versioned Alembic migrations, demo data, and automated browser/workflow tests
 
 ## Technology stack
 
@@ -30,7 +30,7 @@ Live demo: [asset-demo.bushhy.dev/site/main](https://asset-demo.bushhy.dev/site/
 - SQLAlchemy ORM with SQLite or PostgreSQL
 - Server-rendered Jinja templates and dependency-free browser JavaScript
 - Flask-WTF CSRF protection and Werkzeug password hashing
-- pytest for service and HTTP integration coverage
+- pytest and Playwright for service, HTTP, and real-browser workflow coverage
 - Gunicorn in the production container
 
 This keeps deployment to one service and one database while preserving clear module boundaries. There is no Node toolchain or client-side framework to maintain.
@@ -40,7 +40,7 @@ This keeps deployment to one service and one database while preserving clear mod
 ```text
 app/
   __init__.py          application factory and configuration
-  cli.py               database and site-management commands
+  cli.py               migrations and site-management commands
   extensions.py        SQLAlchemy and CSRF setup
   models.py            sites, devices, and transaction records
   routes/
@@ -58,6 +58,7 @@ app/
   templates/           server-rendered pages
 scripts/seed_demo.py   generic sample sites and devices
 tests/                 HTTP workflow and persistence tests
+migrations/            versioned Alembic database schema changes
 ```
 
 ## Data model
@@ -130,7 +131,7 @@ python -m pip install -r requirements-dev.txt
 cp .env.example .env
 # Replace SESSION_SECRET with: python -c "import secrets; print(secrets.token_urlsafe(48))"
 # For local HTTP only, set SESSION_COOKIE_SECURE=0 in .env
-python -m flask --app run.py init-db
+python -m flask --app run.py migrate-db
 python -m flask --app run.py create-site
 python -m flask --app run.py run --port 8000
 ```
@@ -144,7 +145,7 @@ python -m pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 # Replace SESSION_SECRET with: python -c "import secrets; print(secrets.token_urlsafe(48))"
 # For local HTTP only, set SESSION_COOKIE_SECURE=0 in .env
-python -m flask --app run.py init-db
+python -m flask --app run.py migrate-db
 python -m flask --app run.py create-site
 python -m flask --app run.py run --port 8000
 ```
@@ -154,7 +155,7 @@ Open `http://localhost:8000`. The `create-site` command prompts for a slug, disp
 For a site created by an earlier version, initialize or rotate its admin password with:
 
 ```powershell
-python -m flask --app run.py init-db
+python -m flask --app run.py migrate-db
 python -m flask --app run.py set-admin-password
 ```
 
@@ -179,7 +180,17 @@ Run the test suite with:
 pytest -q
 ```
 
-Pull requests and pushes to `main` run the suite on supported Python versions through GitHub Actions.
+Browser regression tests require Chromium and are opt-in locally:
+
+```powershell
+python -m playwright install chromium
+$env:RUN_E2E = "1"
+pytest -q tests/e2e
+```
+
+On macOS or Linux, use `RUN_E2E=1 pytest -q tests/e2e` for the last command.
+
+Pull requests and pushes to `main` run the unit/integration suite on supported Python versions and the Playwright browser suite on Chromium through GitHub Actions.
 
 ## Docker deployment
 
@@ -202,7 +213,9 @@ For a disposable demo deployment, set `RESET_DEMO_DATA_ON_RELEASE=1` and `DEMO_S
 
 The published application port binds to `127.0.0.1` by default. Place an HTTPS reverse proxy such as Nginx or Caddy on the same host rather than exposing Gunicorn directly to the internet.
 
-For PostgreSQL, provide a URL such as `postgresql://user:password@database/warehouse` as `DATABASE_URL` and make the database reachable from the app container. Schema version migrations should be introduced with Alembic before making post-release model changes; the initial MVP uses `flask init-db` to create its first schema. <!-- pragma: allowlist secret -->
+For PostgreSQL, provide a URL such as `postgresql://user:password@database/warehouse` as `DATABASE_URL` and make the database reachable from the app container. Schema changes are versioned in `migrations/` and applied automatically when the container starts. Run `flask --app run.py migrate-db` before starting a non-container deployment. The command creates fresh databases and safely adopts schema-compatible installations from before Alembic was introduced. <!-- pragma: allowlist secret -->
+
+When models change, generate a revision with `flask --app run.py db migrate -m "describe the change"`, review the generated operations, test both upgrade and downgrade behavior, and commit the revision with the model change. Never use `db.create_all()` as a production migration mechanism.
 
 ## Configuration
 
