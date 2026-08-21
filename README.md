@@ -2,6 +2,8 @@
 
 Warehouse Device Desk is a small, self-hosted check-in/check-out system for shared handheld equipment. Each location has its own password-protected kiosk URL. A scanner that types a barcode followed by Enter can complete normal transactions without a mouse.
 
+Live demo: [asset-demo.bushhy.dev/site/main](https://asset-demo.bushhy.dev/site/main)
+
 ## What the MVP includes
 
 - Multiple database-configured sites at `/site/<slug>`, each with separate hashed kiosk and admin passwords
