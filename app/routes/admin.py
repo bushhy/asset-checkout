@@ -2,18 +2,37 @@ from __future__ import annotations
 
 import csv
 import io
+from datetime import timedelta
 
 from flask import Blueprint, Response, flash, redirect, render_template, request, url_for
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from ..extensions import db
 from ..models import Device, DeviceStatus, Site, Transaction, TransactionAction, utcnow
-from ..services.auth import admin_access_required
+from ..services.auth import (
+    admin_access_required,
+    get_admin_operator,
+    invalidate_sessions,
+    remove_session_access,
+)
+from ..services.diagnostics import get_system_diagnostics
 from ..services.devices import DeviceOperationError, change_status, normalize_scan
 from ..services.metrics import get_site_inventory_metrics, metric_percent
 
 admin_bp = Blueprint("admin", __name__)
+
+
+def _operator_metadata(site, **values) -> dict:
+    return {"operator": get_admin_operator(site), **values}
+
+
+def _admin_password_matches(site, password: str) -> bool:
+    return bool(
+        site.admin_credential
+        and check_password_hash(site.admin_credential.password_hash, password)
+    )
 
 
 @admin_bp.get("/site/<slug>/admin")
@@ -55,6 +74,136 @@ def dashboard(site):
         chart_max=total,
         recent=recent,
     )
+
+
+@admin_bp.get("/site/<slug>/admin/exceptions")
+@admin_access_required
+def exceptions(site):
+    try:
+        overdue_hours = max(int((site.settings or {}).get("overdue_hours", 24)), 1)
+    except (TypeError, ValueError):
+        overdue_hours = 24
+    cutoff = utcnow() - timedelta(hours=overdue_hours)
+    devices = db.session.scalars(
+        select(Device)
+        .where(
+            Device.site_id == site.id,
+            Device.archived_at.is_(None),
+            or_(
+                Device.status.in_([DeviceStatus.MISSING, DeviceStatus.OUT_OF_SERVICE]),
+                and_(
+                    Device.status == DeviceStatus.CHECKED_OUT,
+                    Device.checked_out_at < cutoff,
+                ),
+            ),
+        )
+        .order_by(Device.status, Device.barcode)
+    ).all()
+    rows = []
+    now = utcnow()
+    for device in devices:
+        checked_out_at = device.checked_out_at
+        if checked_out_at and checked_out_at.tzinfo is None:
+            checked_out_at = checked_out_at.replace(tzinfo=now.tzinfo)
+        rows.append(
+            {
+                "device": device,
+                "is_overdue": device.status == DeviceStatus.CHECKED_OUT,
+                "hours_out": int((now - checked_out_at).total_seconds() // 3600)
+                if checked_out_at
+                else None,
+            }
+        )
+    return render_template(
+        "admin/exceptions.html", site=site, rows=rows, overdue_hours=overdue_hours
+    )
+
+
+@admin_bp.get("/site/<slug>/admin/system")
+@admin_access_required
+def system_status(site):
+    return render_template(
+        "admin/system.html", site=site, diagnostics=get_system_diagnostics()
+    )
+
+
+@admin_bp.route("/site/<slug>/admin/settings", methods=["GET", "POST"])
+@admin_access_required
+def settings(site):
+    if request.method == "GET":
+        return render_template("admin/settings.html", site=site)
+
+    action = request.form.get("action", "")
+    if action == "save_site_settings":
+        try:
+            overdue_hours = int(request.form.get("overdue_hours", "24"))
+            if not 1 <= overdue_hours <= 720:
+                raise ValueError
+        except ValueError:
+            flash("Overdue threshold must be between 1 and 720 hours.", "error")
+            return redirect(url_for("admin.settings", slug=site.slug))
+        values = dict(site.settings or {})
+        values["overdue_hours"] = overdue_hours
+        values["require_employee_on_return"] = (
+            request.form.get("require_employee_on_return") == "1"
+        )
+        site.settings = values
+        db.session.commit()
+        flash("Site settings updated.", "success")
+        return redirect(url_for("admin.settings", slug=site.slug))
+
+    current_password = request.form.get("current_admin_password", "")
+    if not _admin_password_matches(site, current_password):
+        flash("Current admin password is incorrect.", "error")
+        return redirect(url_for("admin.settings", slug=site.slug))
+
+    if action in {"rotate_kiosk_password", "rotate_admin_password"}:
+        new_password = request.form.get("new_password", "")
+        confirmation = request.form.get("confirm_password", "")
+        if len(new_password) < 8:
+            flash("New password must be at least 8 characters.", "error")
+            return redirect(url_for("admin.settings", slug=site.slug))
+        if new_password != confirmation:
+            flash("New password and confirmation do not match.", "error")
+            return redirect(url_for("admin.settings", slug=site.slug))
+
+        if action == "rotate_kiosk_password":
+            if check_password_hash(site.admin_credential.password_hash, new_password):
+                flash("Kiosk password must differ from the admin password.", "error")
+                return redirect(url_for("admin.settings", slug=site.slug))
+            site.password_hash = generate_password_hash(new_password)
+            invalidate_sessions(site, "kiosk")
+            db.session.commit()
+            remove_session_access(site, "all")
+            flash("Kiosk password changed. All kiosk and admin sessions were signed out.", "success")
+            return redirect(url_for("auth.unlock", slug=site.slug))
+
+        if check_password_hash(site.password_hash, new_password):
+            flash("Admin password must differ from the kiosk password.", "error")
+            return redirect(url_for("admin.settings", slug=site.slug))
+        site.admin_credential.password_hash = generate_password_hash(new_password)
+        invalidate_sessions(site, "admin")
+        db.session.commit()
+        remove_session_access(site, "admin")
+        flash("Admin password changed. All admin sessions were signed out.", "success")
+        return redirect(url_for("auth.admin_unlock", slug=site.slug))
+
+    if action == "logout_admin_sessions":
+        invalidate_sessions(site, "admin")
+        db.session.commit()
+        remove_session_access(site, "admin")
+        flash("All admin sessions were signed out.", "success")
+        return redirect(url_for("auth.admin_unlock", slug=site.slug))
+
+    if action == "logout_all_sessions":
+        invalidate_sessions(site, "all")
+        db.session.commit()
+        remove_session_access(site, "all")
+        flash("All kiosk and admin sessions were signed out.", "success")
+        return redirect(url_for("auth.unlock", slug=site.slug))
+
+    flash("Choose a valid settings action.", "error")
+    return redirect(url_for("admin.settings", slug=site.slug))
 
 
 @admin_bp.get("/site/<slug>/admin/devices")
@@ -102,6 +251,14 @@ def device_new(site):
                 notes=request.form.get("notes", "").strip() or None,
             )
             db.session.add(device)
+            db.session.add(
+                Transaction(
+                    device=device,
+                    site=site,
+                    action=TransactionAction.ADMIN_CREATE,
+                    metadata_json=_operator_metadata(site),
+                )
+            )
             try:
                 db.session.commit()
                 flash(f"Device {barcode} added.", "success")
@@ -118,6 +275,13 @@ def device_edit(site, device_id: int):
     device = Device.query.filter_by(id=device_id, site_id=site.id).first_or_404()
     if request.method == "POST":
         try:
+            original_fields = {
+                "barcode": device.barcode,
+                "asset_tag": device.asset_tag,
+                "serial_number": device.serial_number,
+                "device_type": device.device_type,
+                "notes": device.notes,
+            }
             barcode = normalize_scan(request.form.get("barcode", ""))
             if not barcode:
                 raise DeviceOperationError("Barcode is required.")
@@ -128,7 +292,23 @@ def device_edit(site, device_id: int):
             device.notes = request.form.get("notes", "").strip() or None
 
             target_status = DeviceStatus[request.form.get("status", device.status.name)]
-            change_status(device, target_status, site)
+            change_status(device, target_status, site, get_admin_operator(site))
+
+            changed_fields = [
+                field for field, old_value in original_fields.items()
+                if getattr(device, field) != old_value
+            ]
+            if changed_fields:
+                db.session.add(
+                    Transaction(
+                        device=device,
+                        site_id=site.id,
+                        action=TransactionAction.ADMIN_UPDATE,
+                        metadata_json=_operator_metadata(
+                            site, changed_fields=changed_fields
+                        ),
+                    )
+                )
 
             target_site_id = int(request.form.get("site_id", site.id))
             if target_site_id != site.id:
@@ -142,7 +322,9 @@ def device_edit(site, device_id: int):
                         device=device,
                         site_id=site.id,
                         action=TransactionAction.MOVE_SITE,
-                        metadata_json={"from_site": site.slug, "to_site": target.slug},
+                        metadata_json=_operator_metadata(
+                            site, from_site=site.slug, to_site=target.slug
+                        ),
                     )
                 )
                 device.site = target
@@ -170,6 +352,14 @@ def device_archive(site, device_id: int):
         flash("Check the device in before archiving it.", "error")
     else:
         device.archived_at = utcnow()
+        db.session.add(
+            Transaction(
+                device=device,
+                site_id=site.id,
+                action=TransactionAction.ADMIN_ARCHIVE,
+                metadata_json=_operator_metadata(site),
+            )
+        )
         db.session.commit()
         flash(f"Device {device.barcode} archived. Its history was retained.", "success")
     return redirect(url_for("admin.devices", slug=site.slug))
@@ -230,8 +420,7 @@ def import_csv(site):
             status = DeviceStatus[status_name]
             if status == DeviceStatus.CHECKED_OUT:
                 raise ValueError(f"Row {row_number}: CHECKED_OUT devices must be processed through the kiosk.")
-            db.session.add(
-                Device(
+            device = Device(
                     site=site,
                     barcode=barcode,
                     asset_tag=normalize_scan(row.get("asset_tag", "")) or None,
@@ -239,6 +428,16 @@ def import_csv(site):
                     device_type=normalize_scan(row.get("device_type", "")) or "Handheld",
                     status=status,
                     notes=(row.get("notes") or "").strip() or None,
+                )
+            db.session.add(device)
+            db.session.add(
+                Transaction(
+                    device=device,
+                    site=site,
+                    action=TransactionAction.ADMIN_IMPORT,
+                    metadata_json=_operator_metadata(
+                        site, filename=upload.filename, initial_status=status.value
+                    ),
                 )
             )
             existing.add(barcode)

@@ -1,8 +1,9 @@
 import io
 from datetime import timedelta
+from pathlib import Path
 
 from app.extensions import db
-from app.models import Device, DeviceStatus, Transaction, TransactionAction, utcnow
+from app.models import Device, DeviceStatus, Site, Transaction, TransactionAction, utcnow
 
 
 def test_admin_requires_secondary_password(client):
@@ -10,11 +11,21 @@ def test_admin_requires_secondary_password(client):
     response = client.get("/site/alpha/admin")
     assert response.status_code == 302
     assert "/site/alpha/admin/unlock" in response.location
-    wrong = client.post("/site/alpha/admin/unlock", data={"password": "alpha-pass"})
+    missing_operator = client.post(
+        "/site/alpha/admin/unlock", data={"password": "alpha-admin"}
+    )
+    assert b"Enter your name or operator ID" in missing_operator.data
+    wrong = client.post(
+        "/site/alpha/admin/unlock",
+        data={"operator_name": "Alex", "password": "alpha-pass"},
+    )
     assert wrong.status_code == 200
     assert b"Incorrect admin password" in wrong.data
     assert client.get("/site/alpha/admin").status_code == 302
-    correct = client.post("/site/alpha/admin/unlock", data={"password": "alpha-admin"})
+    correct = client.post(
+        "/site/alpha/admin/unlock",
+        data={"operator_name": "Alex", "password": "alpha-admin"},
+    )
     assert correct.status_code == 302
     assert client.get("/site/alpha/admin").status_code == 200
 
@@ -29,6 +40,119 @@ def test_dashboard_and_search(unlocked_client):
     search = unlocked_client.get("/site/alpha/admin/devices?q=SERIAL-1")
     assert b"DEV-001" in search.data
     assert b"DEV-002" not in search.data
+
+
+def test_site_settings_update_kiosk_behavior(app, unlocked_client):
+    response = unlocked_client.post(
+        "/site/alpha/admin/settings",
+        data={
+            "action": "save_site_settings",
+            "overdue_hours": "12",
+            "require_employee_on_return": "1",
+        },
+    )
+    assert response.status_code == 302
+    with app.app_context():
+        site = Site.query.filter_by(slug="alpha").one()
+        assert site.settings["overdue_hours"] == 12
+        assert site.settings["require_employee_on_return"] is True
+
+
+def test_password_rotation_invalidates_sessions(client):
+    client.post("/site/alpha/unlock", data={"password": "alpha-pass"})
+    client.post(
+        "/site/alpha/admin/unlock",
+        data={"operator_name": "Alex", "password": "alpha-admin"},
+    )
+    response = client.post(
+        "/site/alpha/admin/settings",
+        data={
+            "action": "rotate_kiosk_password",
+            "current_admin_password": "alpha-admin",
+            "new_password": "new-kiosk-pass",
+            "confirm_password": "new-kiosk-pass",
+        },
+    )
+    assert response.status_code == 302
+    assert "/site/alpha/unlock" in response.location
+    assert client.post(
+        "/site/alpha/unlock", data={"password": "alpha-pass"}
+    ).status_code == 200
+    assert client.post(
+        "/site/alpha/unlock", data={"password": "new-kiosk-pass"}
+    ).status_code == 302
+
+
+def test_admin_password_rotation_requires_new_password(client):
+    client.post("/site/alpha/unlock", data={"password": "alpha-pass"})
+    client.post(
+        "/site/alpha/admin/unlock",
+        data={"operator_name": "Alex", "password": "alpha-admin"},
+    )
+    response = client.post(
+        "/site/alpha/admin/settings",
+        data={
+            "action": "rotate_admin_password",
+            "current_admin_password": "alpha-admin",
+            "new_password": "new-admin-pass",
+            "confirm_password": "new-admin-pass",
+        },
+    )
+    assert "/site/alpha/admin/unlock" in response.location
+    old = client.post(
+        "/site/alpha/admin/unlock",
+        data={"operator_name": "Alex", "password": "alpha-admin"},
+    )
+    assert old.status_code == 200
+    assert b"Incorrect admin password" in old.data
+    new = client.post(
+        "/site/alpha/admin/unlock",
+        data={"operator_name": "Alex", "password": "new-admin-pass"},
+    )
+    assert new.status_code == 302
+
+
+def test_exception_queue_and_system_status(app, unlocked_client):
+    with app.app_context():
+        device = Device.query.filter_by(barcode="DEV-002").one()
+        device.checked_out_at = utcnow() - timedelta(hours=25)
+        db.session.commit()
+    exceptions = unlocked_client.get("/site/alpha/admin/exceptions")
+    assert exceptions.status_code == 200
+    assert b"DEV-002" in exceptions.data
+    assert b"Overdue (24+ hours)" in exceptions.data
+    with app.app_context():
+        backup_directory = Path(app.config["BACKUP_DIRECTORY"])
+        backup_directory.mkdir()
+        (backup_directory / "warehouse-20260821.sqlite3").touch()
+    system = unlocked_client.get("/site/alpha/admin/system")
+    assert system.status_code == 200
+    assert b"test-version" in system.data
+    assert b"Connected" in system.data
+    assert b"warehouse-20260821.sqlite3" in system.data
+
+
+def test_logout_all_sessions_invalidates_other_clients(app):
+    first = app.test_client()
+    second = app.test_client()
+    for active_client, operator in ((first, "Alex"), (second, "Morgan")):
+        active_client.post("/site/alpha/unlock", data={"password": "alpha-pass"})
+        active_client.post(
+            "/site/alpha/admin/unlock",
+            data={"operator_name": operator, "password": "alpha-admin"},
+        )
+        assert active_client.get("/site/alpha/admin").status_code == 200
+    response = first.post(
+        "/site/alpha/admin/settings",
+        data={
+            "action": "logout_all_sessions",
+            "current_admin_password": "alpha-admin",
+        },
+    )
+    assert "/site/alpha/unlock" in response.location
+    invalidated = second.get("/site/alpha/admin")
+    assert invalidated.status_code == 302
+    assert "/site/alpha/unlock" in invalidated.location
 
 
 def test_dashboard_counts_devices_overdue_after_24_hours(app, unlocked_client):
@@ -54,6 +178,10 @@ def test_add_and_archive_device_retains_record(app, unlocked_client):
     assert archived.status_code == 302
     with app.app_context():
         assert db.session.get(Device, device_id).archived_at is not None
+        archive_event = Transaction.query.filter_by(
+            device_id=device_id, action=TransactionAction.ADMIN_ARCHIVE
+        ).one()
+        assert archive_event.metadata_json["operator"] == "Test Operator"
 
 
 def test_status_change_creates_transaction(app, unlocked_client):
@@ -67,7 +195,10 @@ def test_status_change_creates_transaction(app, unlocked_client):
     with app.app_context():
         device = db.session.get(Device, device_id)
         assert device.status == DeviceStatus.OUT_OF_SERVICE
-        assert Transaction.query.filter_by(device_id=device_id, action=TransactionAction.MARK_OUT_OF_SERVICE).one()
+        event = Transaction.query.filter_by(
+            device_id=device_id, action=TransactionAction.MARK_OUT_OF_SERVICE
+        ).one()
+        assert event.metadata_json["operator"] == "Test Operator"
 
 
 def test_csv_import_is_atomic_on_duplicate(app, unlocked_client):
@@ -96,3 +227,26 @@ def test_csv_import_page_and_template(unlocked_client):
     template = unlocked_client.get("/site/alpha/admin/import-template.csv")
     assert template.status_code == 200
     assert b"barcode,asset_tag,serial_number" in template.data
+
+
+def test_admin_create_and_import_record_operator(app, unlocked_client):
+    unlocked_client.post(
+        "/site/alpha/admin/devices/new",
+        data={"barcode": "DEV-ADMIN", "device_type": "Tablet"},
+    )
+    payload = b"barcode,device_type\nDEV-IMPORT,Scanner\n"
+    unlocked_client.post(
+        "/site/alpha/admin/import",
+        data={"file": (io.BytesIO(payload), "devices.csv")},
+        content_type="multipart/form-data",
+    )
+    with app.app_context():
+        created = Transaction.query.filter_by(
+            action=TransactionAction.ADMIN_CREATE
+        ).one()
+        imported = Transaction.query.filter_by(
+            action=TransactionAction.ADMIN_IMPORT
+        ).one()
+        assert created.metadata_json["operator"] == "Test Operator"
+        assert imported.metadata_json["operator"] == "Test Operator"
+        assert imported.metadata_json["filename"] == "devices.csv"

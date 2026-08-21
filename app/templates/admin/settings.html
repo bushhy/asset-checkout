@@ -1,0 +1,78 @@
+{% extends "admin/base.html" %}
+{% block title %}Settings · {{ site.display_name }}{% endblock %}
+{% block admin_body %}
+<div class="page-heading">
+  <div><h1>Settings</h1><p>Site behavior, passwords, and active sessions.</p></div>
+  <a class="button secondary" href="{{ url_for('admin.system_status', slug=site.slug) }}">System status</a>
+</div>
+
+<section class="settings-section">
+  <h2>Site behavior</h2>
+  <form class="record-form" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="save_site_settings">
+    <div class="form-grid">
+      <div>
+        <label for="overdue_hours">Overdue threshold in hours</label>
+        <input id="overdue_hours" name="overdue_hours" type="number" min="1" max="720" value="{{ site.settings.get('overdue_hours', 24) if site.settings else 24 }}" required>
+      </div>
+      <div class="checkbox-field">
+        <input id="require_employee_on_return" name="require_employee_on_return" type="checkbox" value="1" {% if site.settings and site.settings.get('require_employee_on_return') %}checked{% endif %}>
+        <label for="require_employee_on_return">Require employee number when returning a device</label>
+      </div>
+    </div>
+    <div class="form-actions"><button type="submit">Save site settings</button></div>
+  </form>
+</section>
+
+<section class="settings-section">
+  <h2>Change kiosk password</h2>
+  <form class="record-form" method="post" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="rotate_kiosk_password">
+    <div class="form-grid">
+      <div><label for="kiosk_current_admin_password">Current admin password</label><input id="kiosk_current_admin_password" name="current_admin_password" type="password" required autocomplete="current-password"></div>
+      <div><label for="kiosk_new_password">New kiosk password</label><input id="kiosk_new_password" name="new_password" type="password" minlength="8" required autocomplete="new-password"></div>
+      <div><label for="kiosk_confirm_password">Confirm new kiosk password</label><input id="kiosk_confirm_password" name="confirm_password" type="password" minlength="8" required autocomplete="new-password"></div>
+    </div>
+    <p class="field-note">Changing this password signs out every kiosk and admin session for this site.</p>
+    <div class="form-actions"><button type="submit">Change kiosk password</button></div>
+  </form>
+</section>
+
+<section class="settings-section">
+  <h2>Change admin password</h2>
+  <form class="record-form" method="post" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="rotate_admin_password">
+    <div class="form-grid">
+      <div><label for="admin_current_password">Current admin password</label><input id="admin_current_password" name="current_admin_password" type="password" required autocomplete="current-password"></div>
+      <div><label for="admin_new_password">New admin password</label><input id="admin_new_password" name="new_password" type="password" minlength="8" required autocomplete="new-password"></div>
+      <div><label for="admin_confirm_password">Confirm new admin password</label><input id="admin_confirm_password" name="confirm_password" type="password" minlength="8" required autocomplete="new-password"></div>
+    </div>
+    <p class="field-note">Changing this password signs out every admin session for this site.</p>
+    <div class="form-actions"><button type="submit">Change admin password</button></div>
+  </form>
+</section>
+
+<section class="danger-section session-controls">
+  <h2>Active sessions</h2>
+  <p>Use these controls if a shared kiosk or administrator device should no longer have access.</p>
+  <div class="session-actions">
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="logout_admin_sessions">
+      <label for="logout_admin_password">Current admin password</label>
+      <input id="logout_admin_password" name="current_admin_password" type="password" required autocomplete="current-password">
+      <button class="danger" type="submit">Sign out all admins</button>
+    </form>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="logout_all_sessions">
+      <label for="logout_all_password">Current admin password</label>
+      <input id="logout_all_password" name="current_admin_password" type="password" required autocomplete="current-password">
+      <button class="danger" type="submit">Sign out everyone</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

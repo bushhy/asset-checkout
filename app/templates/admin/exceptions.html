@@ -1,0 +1,27 @@
+{% extends "admin/base.html" %}
+{% block title %}Exceptions · {{ site.display_name }}{% endblock %}
+{% block admin_body %}
+<div class="page-heading">
+  <div><h1>Exceptions</h1><p>Devices that need administrative attention.</p></div>
+</div>
+<div class="table-scroll">
+  <table>
+    <thead><tr><th>Device</th><th>Issue</th><th>Assigned to</th><th>Time out</th><th>Notes</th><th></th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+      {% set device = row.device %}
+      <tr>
+        <td><a href="{{ url_for('admin.device_edit', slug=site.slug, device_id=device.id) }}"><strong>{{ device.barcode }}</strong></a></td>
+        <td>{% if row.is_overdue %}<span class="status status-checked-out">Overdue ({{ overdue_hours }}+ hours)</span>{% else %}<span class="status status-{{ device.status.value.lower().replace('_', '-') }}">{{ device.status.value.replace('_', ' ').title() }}</span>{% endif %}</td>
+        <td>{{ device.current_employee_number or '—' }}</td>
+        <td>{{ row.hours_out ~ ' hours' if row.hours_out is not none else '—' }}</td>
+        <td class="notes-cell">{{ device.notes or '—' }}</td>
+        <td class="row-actions"><a href="{{ url_for('admin.device_edit', slug=site.slug, device_id=device.id) }}">Review</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="empty-cell">No overdue, missing, or out-of-service devices.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

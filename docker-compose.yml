@@ -9,6 +9,8 @@ services:
       DEFAULT_SESSION_TIMEOUT: ${DEFAULT_SESSION_TIMEOUT:-28800}
       KIOSK_RESET_DELAY: ${KIOSK_RESET_DELAY:-2500}
       BRAND_NAME: ${BRAND_NAME:-Warehouse Device Desk}
+      APP_VERSION: ${APP_VERSION:-development}
+      BACKUP_DIRECTORY: /data/backups
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-0}
       PORT: 8000
     volumes:

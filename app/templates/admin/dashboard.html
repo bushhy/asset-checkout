@@ -40,7 +40,7 @@
   <h2>Recent activity</h2>
   <div class="table-scroll">
     <table>
-      <thead><tr><th>Time</th><th>Device</th><th>Action</th><th>Employee</th></tr></thead>
+      <thead><tr><th>Time</th><th>Device</th><th>Action</th><th>Employee</th><th>Operator</th></tr></thead>
       <tbody>
       {% for tx in recent %}
         <tr>
@@ -48,9 +48,10 @@
           <td><a href="{{ url_for('admin.device_history', slug=site.slug, device_id=tx.device_id) }}">{{ tx.device.barcode }}</a></td>
           <td>{{ tx.action.value.replace('_', ' ').title() }}</td>
           <td>{{ tx.employee_number or '—' }}</td>
+          <td>{{ tx.metadata_json.get('operator', '—') }}</td>
         </tr>
       {% else %}
-        <tr><td colspan="4" class="empty-cell">No activity recorded yet.</td></tr>
+        <tr><td colspan="5" class="empty-cell">No activity recorded yet.</td></tr>
       {% endfor %}
       </tbody>
     </table>

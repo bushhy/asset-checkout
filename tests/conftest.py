@@ -15,6 +15,8 @@ def app(tmp_path):
             "WTF_CSRF_ENABLED": False,
             "SQLALCHEMY_DATABASE_URI": f"sqlite:///{database.as_posix()}",
             "SECRET_KEY": "test-secret",
+            "APP_VERSION": "test-version",
+            "BACKUP_DIRECTORY": str(tmp_path / "backups"),
         }
     )
     with app.app_context():
@@ -50,6 +52,9 @@ def client(app):
 def unlocked_client(client):
     response = client.post("/site/alpha/unlock", data={"password": "alpha-pass"})
     assert response.status_code == 302
-    response = client.post("/site/alpha/admin/unlock", data={"password": "alpha-admin"})
+    response = client.post(
+        "/site/alpha/admin/unlock",
+        data={"operator_name": "Test Operator", "password": "alpha-admin"},
+    )
     assert response.status_code == 302
     return client

@@ -10,6 +10,11 @@ Warehouse Device Desk is a small, self-hosted check-in/check-out system for shar
 - Live associate-facing speedometer gauges for available, checked-out, and overdue device counts
 - Immutable transaction events alongside fast current-state fields
 - Secondary admin unlock protecting site status, inventory management, and history
+- Named operator attribution for administrative inventory actions
+- In-app kiosk/admin password rotation and site-wide session revocation
+- Configurable return capture and overdue thresholds per site
+- A focused exception queue for overdue, missing, and out-of-service devices
+- Admin-only runtime, database, backup, and disk diagnostics
 - Site-level availability graphs for available, checked-out, and 24-hour overdue devices
 - Site status, inventory search, device editing, archival, movement, and history
 - Dedicated atomic CSV import with downloadable template, plus CSV export
@@ -44,6 +49,7 @@ app/
   services/
     auth.py            session access and attempt throttling
     devices.py         transactional kiosk state transitions
+    diagnostics.py     database, backup, runtime, and disk health
   static/
     css/app.css        shared kiosk/admin presentation
     js/kiosk.js        scanner state machine and focus handling
@@ -89,6 +95,9 @@ The active field regains focus after page visibility changes, incidental clicks,
 | POST | `/api/sites/<slug>/checkout` | Complete checkout with employee number |
 | POST | `/api/sites/<slug>/checkin` | Complete a return when the site requires returning employee capture |
 | GET | `/site/<slug>/admin` | Site status and recent activity |
+| GET | `/site/<slug>/admin/exceptions` | Overdue, missing, and out-of-service queue |
+| GET/POST | `/site/<slug>/admin/settings` | Site settings, password rotation, and session controls |
+| GET | `/site/<slug>/admin/system` | Runtime, database, backup, and disk diagnostics |
 | GET | `/site/<slug>/admin/devices` | Search/filter inventory |
 | GET/POST | `/site/<slug>/admin/devices/new` | Add device |
 | GET/POST | `/site/<slug>/admin/devices/<id>` | Edit status, metadata, or site |
@@ -190,10 +199,15 @@ For PostgreSQL, provide a URL such as `postgresql://user:password@database/wareh
 | `DEFAULT_SESSION_TIMEOUT` | `28800` | Unlocked session lifetime in seconds |
 | `KIOSK_RESET_DELAY` | `2500` | Success reset delay in milliseconds |
 | `BRAND_NAME` | `Warehouse Device Desk` | Generic interface name |
+| `APP_VERSION` | `development` | Release identifier shown on the admin system-status page |
 | `SESSION_COOKIE_SECURE` | `0` | Set to `1` when the browser reaches the app over HTTPS |
 | `PORT` | `8000` | Container listening/published port |
 
 Serve production deployments through HTTPS so session cookies and scanned identifiers are encrypted in transit. The built-in attempt limiter is per application process and appropriate for the default internal MVP; multi-instance public deployments should replace it with a shared limiter such as Redis. Kiosk and admin unlocks use separate session grants and separately rate-limited passwords.
+
+Admin unlock also requires a name or operator ID. Administrative device creation, edits, status changes, moves, imports, and archival record that value in transaction metadata. Password changes and the session controls on the settings page increment per-site authorization versions, invalidating previously issued signed-cookie grants without requiring server-side session storage.
+
+The system-status page reads backup timestamps from the configured backup directory. Docker deployments use `/data/backups`; keep database backups in that directory so the latest backup is visible to administrators.
 
 ## CSV format
 

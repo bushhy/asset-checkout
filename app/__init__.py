@@ -35,6 +35,8 @@ def create_app(test_config: dict | None = None) -> Flask:
         ),
         KIOSK_RESET_DELAY=int(os.getenv("KIOSK_RESET_DELAY", "2500")),
         BRAND_NAME=os.getenv("BRAND_NAME", "Warehouse Device Desk"),
+        APP_VERSION=os.getenv("APP_VERSION", "development"),
+        BACKUP_DIRECTORY=os.getenv("BACKUP_DIRECTORY", os.path.join(app.instance_path, "backups")),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.getenv("SESSION_COOKIE_SECURE", "0").lower() in {"1", "true", "yes"},
@@ -62,9 +64,12 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     @app.context_processor
     def global_template_values():
+        from .services.auth import get_admin_operator
+
         return {
             "brand_name": app.config["BRAND_NAME"],
             "kiosk_reset_delay": app.config["KIOSK_RESET_DELAY"],
+            "admin_operator": get_admin_operator,
         }
 
     return app

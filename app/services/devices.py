@@ -151,7 +151,9 @@ def check_out(site: Site, barcode: str, employee_number: str) -> KioskResult:
     )
 
 
-def change_status(device: Device, new_status: DeviceStatus, site: Site) -> None:
+def change_status(
+    device: Device, new_status: DeviceStatus, site: Site, operator: str | None = None
+) -> None:
     old_status = device.status
     if old_status == new_status:
         return
@@ -170,6 +172,9 @@ def change_status(device: Device, new_status: DeviceStatus, site: Site) -> None:
             device=device,
             site_id=site.id,
             action=action_map[new_status],
-            metadata_json={"previous_status": old_status.value},
+            metadata_json={
+                "previous_status": old_status.value,
+                **({"operator": operator} if operator else {}),
+            },
         )
     )

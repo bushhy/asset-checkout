@@ -13,8 +13,10 @@
     {% if site.admin_credential %}
     <form method="post" autocomplete="off">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="operator_name">Your name or operator ID</label>
+      <input id="operator_name" name="operator_name" maxlength="80" required autofocus autocomplete="name">
       <label for="password">Admin password</label>
-      <input id="password" name="password" type="password" required autofocus autocomplete="current-password">
+      <input id="password" name="password" type="password" required autocomplete="current-password">
       <button type="submit">Unlock admin</button>
     </form>
     {% else %}
