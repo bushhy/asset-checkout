@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block body_class %}admin-page{% endblock %}
+{% block body %}
+<header class="admin-header">
+  <a class="brand" href="{{ url_for('admin.dashboard', slug=site.slug) }}">{{ brand_name }}</a>
+  <span>{{ site.display_name }}</span>
+  <nav>
+    <a href="{{ url_for('kiosk.kiosk', slug=site.slug) }}">Kiosk</a>
+    <a class="{% if request.endpoint == 'admin.dashboard' %}active{% endif %}" href="{{ url_for('admin.dashboard', slug=site.slug) }}">Status</a>
+    <a class="{% if request.endpoint in ['admin.devices', 'admin.device_new', 'admin.device_edit', 'admin.device_history', 'admin.import_csv'] %}active{% endif %}" href="{{ url_for('admin.devices', slug=site.slug) }}">Devices</a>
+    <form action="{{ url_for('auth.admin_lock', slug=site.slug) }}" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="admin-lock" type="submit">Lock admin</button>
+    </form>
+  </nav>
+</header>
+<main class="admin-content">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}<div class="notice {{ category }}" role="alert">{{ message }}</div>{% endfor %}
+  {% endwith %}
+  {% block admin_body %}{% endblock %}
+</main>
+{% endblock %}

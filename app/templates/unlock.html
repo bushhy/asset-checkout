@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Unlock {{ site.display_name }} · {{ brand_name }}{% endblock %}
+{% block body_class %}access-page{% endblock %}
+{% block body %}
+<header class="access-header"><strong>{{ brand_name }}</strong><span>{{ site.display_name }}</span></header>
+<main class="centered-page">
+  <section class="plain-panel unlock-panel">
+    <h1>{{ site.display_name }}</h1>
+    <p>Enter this location's password to unlock the kiosk.</p>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}<div class="notice {{ category }}" role="alert">{{ message }}</div>{% endfor %}
+    {% endwith %}
+    <form method="post" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="password">Site password</label>
+      <input id="password" name="password" type="password" required autofocus autocomplete="current-password">
+      <button type="submit">Unlock kiosk</button>
+    </form>
+    <a class="text-link" href="{{ url_for('main.index') }}">Choose another location</a>
+  </section>
+</main>
+{% endblock %}

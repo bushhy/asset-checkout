@@ -1,0 +1,26 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ 'Edit ' ~ device.barcode if device else 'Add device' }} · {{ site.display_name }}{% endblock %}
+{% block admin_body %}
+<div class="page-heading"><div><h1>{{ 'Edit device' if device else 'Add device' }}</h1><p>{{ device.barcode if device else 'Create a device in ' ~ site.display_name }}.</p></div></div>
+<form class="record-form" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="form-grid">
+    <div><label for="barcode">Barcode</label><input id="barcode" name="barcode" value="{{ device.barcode if device else '' }}" maxlength="120" required autofocus></div>
+    <div><label for="asset_tag">Asset tag</label><input id="asset_tag" name="asset_tag" value="{{ device.asset_tag or '' if device else '' }}" maxlength="120"></div>
+    <div><label for="serial_number">Serial number</label><input id="serial_number" name="serial_number" value="{{ device.serial_number or '' if device else '' }}" maxlength="120"></div>
+    <div><label for="device_type">Device type</label><input id="device_type" name="device_type" value="{{ device.device_type if device else 'Handheld' }}" maxlength="120" required></div>
+    {% if device %}
+    <div><label for="status">Status</label><select id="status" name="status" {% if device.status.value == 'CHECKED_OUT' %}disabled{% endif %}>{% for status in statuses %}<option value="{{ status.name }}" {% if device.status == status %}selected{% endif %}>{{ status.value.replace('_', ' ').title() }}</option>{% endfor %}</select>{% if device.status.value == 'CHECKED_OUT' %}<input type="hidden" name="status" value="CHECKED_OUT"><p class="field-note">Check this device in at the kiosk before changing status.</p>{% endif %}</div>
+    <div><label for="site_id">Location</label><select id="site_id" name="site_id">{% for option in sites %}<option value="{{ option.id }}" {% if option.id == device.site_id %}selected{% endif %}>{{ option.display_name }}</option>{% endfor %}</select></div>
+    {% endif %}
+    <div class="full-width"><label for="notes">Notes</label><textarea id="notes" name="notes" rows="4">{{ device.notes or '' if device else '' }}</textarea></div>
+  </div>
+  <div class="form-actions"><button type="submit">{{ 'Save changes' if device else 'Add device' }}</button><a class="button secondary" href="{{ url_for('admin.devices', slug=site.slug) }}">Cancel</a></div>
+</form>
+{% if device %}
+<section class="danger-section">
+  <h2>Archive device</h2><p>Archived devices disappear from the kiosk and inventory list. Their transaction history is retained.</p>
+  <form method="post" action="{{ url_for('admin.device_archive', slug=site.slug, device_id=device.id) }}" onsubmit="return confirm('Archive this device?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="danger" type="submit">Archive device</button></form>
+</section>
+{% endif %}
+{% endblock %}

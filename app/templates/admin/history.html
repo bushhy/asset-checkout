@@ -1,0 +1,7 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ device.barcode }} history · {{ site.display_name }}{% endblock %}
+{% block admin_body %}
+<div class="page-heading"><div><h1>{{ device.barcode }}</h1><p>Complete immutable transaction history.</p></div>{% if device.site_id == site.id and not device.is_archived %}<a class="button secondary" href="{{ url_for('admin.device_edit', slug=site.slug, device_id=device.id) }}">Edit device</a>{% endif %}</div>
+<dl class="device-details"><div><dt>Status</dt><dd>{{ device.status.value.replace('_', ' ').title() }}</dd></div><div><dt>Asset tag</dt><dd>{{ device.asset_tag or '—' }}</dd></div><div><dt>Serial</dt><dd>{{ device.serial_number or '—' }}</dd></div><div><dt>Current employee</dt><dd>{{ device.current_employee_number or '—' }}</dd></div></dl>
+<div class="table-scroll"><table><thead><tr><th>Time</th><th>Action</th><th>Employee</th><th>Location</th></tr></thead><tbody>{% for tx in device.transactions %}<tr><td>{{ tx.occurred_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC</td><td>{{ tx.action.value.replace('_', ' ').title() }}</td><td>{{ tx.employee_number or '—' }}</td><td>{{ tx.site.display_name }}</td></tr>{% else %}<tr><td colspan="4" class="empty-cell">No transactions recorded.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

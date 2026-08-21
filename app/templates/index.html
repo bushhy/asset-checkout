@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Sites · {{ brand_name }}{% endblock %}
+{% block body_class %}access-page{% endblock %}
+{% block body %}
+<header class="access-header"><strong>{{ brand_name }}</strong><span>Device operations</span></header>
+<main class="centered-page">
+  <section class="plain-panel site-picker">
+    <h1>{{ brand_name }}</h1>
+    <p>Select a location to open its kiosk.</p>
+    {% if sites %}
+      <nav class="site-list" aria-label="Locations">
+        {% for site in sites %}
+          <a href="{{ url_for('kiosk.kiosk', slug=site.slug) }}">{{ site.display_name }} <span aria-hidden="true">→</span></a>
+        {% endfor %}
+      </nav>
+    {% else %}
+      <p>No active sites are configured. Run the demo seed or add a site in the database.</p>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

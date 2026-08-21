@@ -1,0 +1,29 @@
+{% extends "admin/base.html" %}
+{% block title %}Devices · {{ site.display_name }}{% endblock %}
+{% block admin_body %}
+<div class="page-heading">
+  <div><h1>Devices</h1><p>{{ devices|length }} matching device{% if devices|length != 1 %}s{% endif %}.</p></div>
+  <div class="actions"><a class="button secondary" href="{{ url_for('admin.export_csv', slug=site.slug) }}">Export CSV</a><a class="button secondary" href="{{ url_for('admin.import_csv', slug=site.slug) }}">Import CSV</a><a class="button" href="{{ url_for('admin.device_new', slug=site.slug) }}">Add device</a></div>
+</div>
+<form class="filter-bar" method="get">
+  <div><label for="q">Search inventory</label><input id="q" name="q" value="{{ query }}" placeholder="Barcode, asset tag, or serial"></div>
+  <div><label for="status">Status</label><select id="status" name="status"><option value="">All statuses</option>{% for status in statuses %}<option value="{{ status.name }}" {% if status_filter == status.name %}selected{% endif %}>{{ status.value.replace('_', ' ').title() }}</option>{% endfor %}</select></div>
+  <button type="submit">Search</button>
+</form>
+<div class="table-scroll">
+  <table>
+    <thead><tr><th>Barcode</th><th>Asset tag</th><th>Serial number</th><th>Type</th><th>Status</th><th>Assigned to</th><th></th></tr></thead>
+    <tbody>
+    {% for device in devices %}
+      <tr>
+        <td><a href="{{ url_for('admin.device_edit', slug=site.slug, device_id=device.id) }}"><strong>{{ device.barcode }}</strong></a></td>
+        <td>{{ device.asset_tag or '—' }}</td><td>{{ device.serial_number or '—' }}</td><td>{{ device.device_type }}</td>
+        <td><span class="status status-{{ device.status.value.lower().replace('_', '-') }}">{{ device.status.value.replace('_', ' ').title() }}</span></td>
+        <td>{{ device.current_employee_number or '—' }}</td>
+        <td class="row-actions"><a href="{{ url_for('admin.device_history', slug=site.slug, device_id=device.id) }}">History</a></td>
+      </tr>
+    {% else %}<tr><td colspan="7" class="empty-cell">No devices found.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

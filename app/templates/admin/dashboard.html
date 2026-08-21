@@ -1,0 +1,59 @@
+{% extends "admin/base.html" %}
+{% block title %}Site status · {{ site.display_name }}{% endblock %}
+{% block admin_body %}
+<div class="page-heading">
+  <div><h1>Site status</h1><p>Current inventory and latest device events.</p></div>
+  <a class="button" href="{{ url_for('admin.devices', slug=site.slug) }}">Manage devices</a>
+</div>
+<dl class="status-summary">
+  <div><dt>Total</dt><dd>{{ counts.total }}</dd></div>
+  <div><dt>Available</dt><dd>{{ counts.available }}</dd></div>
+  <div><dt>Checked out</dt><dd>{{ counts.checked_out }}</dd></div>
+  <div><dt>Out of service</dt><dd>{{ counts.out_of_service }}</dd></div>
+  <div><dt>Missing / overdue</dt><dd>{{ counts.missing }} / {{ counts.overdue }}</dd></div>
+</dl>
+<section class="inventory-chart" aria-labelledby="inventory-chart-title">
+  <div class="section-heading">
+    <h2 id="inventory-chart-title">Device availability</h2>
+    <p>Bars show each count as a share of total active inventory.</p>
+  </div>
+  <div class="chart-plot">
+    {% for row in chart_rows %}
+    <div class="chart-row">
+      <div class="chart-label">{{ row.label }}</div>
+      <div
+        class="chart-track"
+        role="progressbar"
+        aria-label="{{ row.label }}"
+        aria-valuenow="{{ row.value }}"
+        aria-valuemin="0"
+        aria-valuemax="{{ chart_max }}"
+      >
+        <div class="chart-fill chart-fill-{{ row.tone }}" style="width: {{ row.percent }}%"></div>
+      </div>
+      <strong class="chart-value">{{ row.value }}</strong>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+<section class="table-section">
+  <h2>Recent activity</h2>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Time</th><th>Device</th><th>Action</th><th>Employee</th></tr></thead>
+      <tbody>
+      {% for tx in recent %}
+        <tr>
+          <td><time datetime="{{ tx.occurred_at.isoformat() }}">{{ tx.occurred_at.strftime('%Y-%m-%d %H:%M') }} UTC</time></td>
+          <td><a href="{{ url_for('admin.device_history', slug=site.slug, device_id=tx.device_id) }}">{{ tx.device.barcode }}</a></td>
+          <td>{{ tx.action.value.replace('_', ' ').title() }}</td>
+          <td>{{ tx.employee_number or '—' }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4" class="empty-cell">No activity recorded yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

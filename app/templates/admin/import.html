@@ -1,0 +1,16 @@
+{% extends "admin/base.html" %}
+{% block title %}Import devices · {{ site.display_name }}{% endblock %}
+{% block admin_body %}
+<div class="page-heading">
+  <div><h1>Import devices</h1><p>Add inventory to {{ site.display_name }} from a CSV file.</p></div>
+  <a class="button secondary" href="{{ url_for('admin.import_template', slug=site.slug) }}">Download template</a>
+</div>
+<form class="record-form import-form" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label for="file">CSV file</label>
+  <input id="file" name="file" type="file" accept=".csv,text/csv" required autofocus>
+  <p class="field-note">Required column: barcode. Optional columns: asset_tag, serial_number, device_type, status, notes.</p>
+  <p class="field-note">Valid statuses are AVAILABLE, OUT_OF_SERVICE, and MISSING. If any row fails, no devices are imported.</p>
+  <div class="form-actions"><button type="submit">Import devices</button><a class="button secondary" href="{{ url_for('admin.devices', slug=site.slug) }}">Cancel</a></div>
+</form>
+{% endblock %}

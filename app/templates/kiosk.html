@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}{{ site.display_name }} Kiosk · {{ brand_name }}{% endblock %}
+{% block body_class %}kiosk-page{% endblock %}
+{% block body %}
+<header class="kiosk-header">
+  <div>
+    <strong>{{ brand_name }}</strong>
+    <span>{{ site.display_name }}</span>
+  </div>
+  <nav>
+    <a href="{{ url_for('admin.dashboard', slug=site.slug) }}">Admin</a>
+    <form action="{{ url_for('auth.lock', slug=site.slug) }}" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="link-button" type="submit">Lock</button>
+    </form>
+  </nav>
+</header>
+
+<main
+  id="kiosk"
+  class="kiosk-workspace"
+  data-scan-url="{{ url_for('kiosk.scan', slug=site.slug) }}"
+  data-checkout-url="{{ url_for('kiosk.checkout', slug=site.slug) }}"
+  data-checkin-url="{{ url_for('kiosk.checkin', slug=site.slug) }}"
+  data-reset-delay="{{ kiosk_reset_delay }}"
+>
+  <section id="scan-step" class="kiosk-step" aria-labelledby="scan-title">
+    <div class="step-number">1</div>
+    <h1 id="scan-title">Scan device</h1>
+    <p>Scan the barcode on the handheld.</p>
+    <form id="scan-form" autocomplete="off">
+      <label class="sr-only" for="barcode">Device barcode</label>
+      <input id="barcode" name="barcode" inputmode="text" maxlength="120" autofocus required aria-describedby="scan-hint">
+      <div id="scan-hint" class="input-hint">Ready for scanner</div>
+    </form>
+    <div class="kiosk-gauges" aria-label="Current device availability">
+      {% for gauge in gauges %}
+      <figure class="kiosk-gauge" data-metric="{{ gauge.key }}" aria-label="{{ gauge.label }}: {{ gauge.value }} of {{ metrics.total }} devices">
+        <div class="gauge-dial">
+          <svg viewBox="0 0 140 90" aria-hidden="true" focusable="false">
+            <path class="gauge-track" pathLength="100" d="M 14 82 A 56 56 0 0 1 126 82"></path>
+            <path class="gauge-progress gauge-progress-{{ gauge.tone }}" pathLength="100" stroke-dasharray="{{ gauge.percent }} 100" d="M 14 82 A 56 56 0 0 1 126 82"></path>
+          </svg>
+          <strong class="gauge-value">{{ gauge.value }}</strong>
+        </div>
+        <figcaption>{{ gauge.label }}</figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section id="employee-step" class="kiosk-step" aria-labelledby="employee-title" hidden>
+    <div class="step-number">2</div>
+    <h1 id="employee-title">Scan employee number</h1>
+    <p><span id="employee-context">Checking out</span> <strong id="pending-device"></strong></p>
+    <form id="employee-form" autocomplete="off">
+      <label class="sr-only" for="employee-number">Employee number</label>
+      <input id="employee-number" name="employee_number" inputmode="numeric" maxlength="80" required>
+      <div class="input-hint">Scan or type, then press Enter</div>
+    </form>
+  </section>
+
+  <section id="result-step" class="kiosk-step result-step" aria-live="assertive" hidden>
+    <div id="result-symbol" class="result-symbol" aria-hidden="true">✓</div>
+    <h1 id="result-title">Complete</h1>
+    <p id="result-message"></p>
+    <div class="input-hint">Resetting for next scan…</div>
+  </section>
+
+  <aside id="help" class="kiosk-help" hidden>
+    <h2>Keyboard help</h2>
+    <dl>
+      <div><dt>Enter</dt><dd>Submit current scan</dd></div>
+      <div><dt>Escape</dt><dd>Cancel and reset</dd></div>
+      <div><dt>F1</dt><dd>Show or hide this help</dd></div>
+      <div><dt>F5</dt><dd>Refresh the page</dd></div>
+    </dl>
+    <p>Press F1 or Escape to close.</p>
+  </aside>
+</main>
+<footer class="kiosk-footer"><span>Esc Reset</span><span>F1 Help</span><span id="clock"></span></footer>
+<script src="{{ url_for('static', filename='js/kiosk.js') }}" defer></script>
+{% endblock %}
