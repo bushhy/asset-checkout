@@ -5,6 +5,11 @@
   data-color-theme="{{ active_appearance.color_theme }}"
   data-content-width="{{ active_appearance.content_width }}"
   data-interface-density="{{ active_appearance.interface_density }}"
+  data-corner-style="{{ active_appearance.corner_style }}"
+  data-type-scale="{{ active_appearance.type_scale }}"
+  data-surface-style="{{ active_appearance.surface_style }}"
+  data-kiosk-layout="{{ active_appearance.kiosk_layout }}"
+  {% if active_appearance.custom_style %}style="{{ active_appearance.custom_style }}"{% endif %}
 >
 <head>
   <meta charset="utf-8">

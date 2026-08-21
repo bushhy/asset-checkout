@@ -12,26 +12,70 @@
   <form class="record-form appearance-form" method="post" data-appearance-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="action" value="save_appearance">
-    <div class="form-grid appearance-options">
-      <div>
-        <label for="color_theme">Color theme</label>
+    <fieldset class="design-group">
+      <legend>Colors</legend>
+      <div class="design-palette-field">
+        <label for="color_theme">Color palette</label>
         <select id="color_theme" name="color_theme">
           {% for value, label in color_themes.items() %}<option value="{{ value }}" {% if appearance.color_theme == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
         </select>
       </div>
-      <div>
-        <label for="content_width">Admin content width</label>
-        <select id="content_width" name="content_width">
-          {% for value, label in content_widths.items() %}<option value="{{ value }}" {% if appearance.content_width == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select>
+      <div class="custom-color-options" data-custom-colors {% if appearance.color_theme != 'custom' %}hidden{% endif %}>
+        <div class="color-field">
+          <label for="primary_color">Primary color</label>
+          <div><input id="primary_color" name="primary_color" type="color" value="{{ appearance.primary_color }}"><output for="primary_color" data-color-output="primary_color">{{ appearance.primary_color }}</output></div>
+        </div>
+        <div class="color-field">
+          <label for="accent_color">Accent color</label>
+          <div><input id="accent_color" name="accent_color" type="color" value="{{ appearance.accent_color }}"><output for="accent_color" data-color-output="accent_color">{{ appearance.accent_color }}</output></div>
+        </div>
+        <div class="color-field">
+          <label for="header_color">Header color</label>
+          <div><input id="header_color" name="header_color" type="color" value="{{ appearance.header_color }}"><output for="header_color" data-color-output="header_color">{{ appearance.header_color }}</output></div>
+        </div>
       </div>
-      <div>
-        <label for="interface_density">Interface density</label>
-        <select id="interface_density" name="interface_density">
-          {% for value, label in interface_densities.items() %}<option value="{{ value }}" {% if appearance.interface_density == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select>
+    </fieldset>
+    <fieldset class="design-group">
+      <legend>Layout and scale</legend>
+      <div class="form-grid design-options">
+        <div>
+          <label for="content_width">Admin content width</label>
+          <select id="content_width" name="content_width">
+            {% for value, label in content_widths.items() %}<option value="{{ value }}" {% if appearance.content_width == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="interface_density">Interface density</label>
+          <select id="interface_density" name="interface_density">
+            {% for value, label in interface_densities.items() %}<option value="{{ value }}" {% if appearance.interface_density == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="corner_style">Corner style</label>
+          <select id="corner_style" name="corner_style">
+            {% for value, label in corner_styles.items() %}<option value="{{ value }}" {% if appearance.corner_style == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="type_scale">Text size</label>
+          <select id="type_scale" name="type_scale">
+            {% for value, label in type_scales.items() %}<option value="{{ value }}" {% if appearance.type_scale == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="surface_style">Panel style</label>
+          <select id="surface_style" name="surface_style">
+            {% for value, label in surface_styles.items() %}<option value="{{ value }}" {% if appearance.surface_style == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="kiosk_layout">Kiosk layout</label>
+          <select id="kiosk_layout" name="kiosk_layout">
+            {% for value, label in kiosk_layouts.items() %}<option value="{{ value }}" {% if appearance.kiosk_layout == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
       </div>
-    </div>
+    </fieldset>
     <div class="appearance-preview" aria-label="Theme preview">
       <div class="appearance-preview-header"><strong>{{ brand_name }}</strong><span>{{ site.display_name }}</span></div>
       <div class="appearance-preview-content">
@@ -40,8 +84,8 @@
         <div class="appearance-preview-actions"><button type="button">Primary action</button><button class="button secondary" type="button">Secondary</button></div>
       </div>
     </div>
-    <p class="field-note">These choices apply to this site's unlock, kiosk, and admin pages.</p>
-    <div class="form-actions"><button type="submit">Save appearance</button></div>
+    <p class="field-note">These choices apply to this site's unlock, kiosk, and admin pages. Custom colors are checked for readable contrast.</p>
+    <div class="form-actions"><button type="submit">Save design</button><button class="button secondary" type="submit" name="reset_appearance" value="1">Reset to defaults</button></div>
   </form>
 </section>
 

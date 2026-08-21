@@ -111,23 +111,44 @@ def test_checkout_return_admin_edit_and_csv_import(live_server, browser_page):
     expect(page.get_by_role("link", name="BROWSER-NEW", exact=True)).to_be_visible()
 
     page.get_by_role("link", name="Settings").click()
-    page.get_by_label("Color theme").select_option("clay")
+    page.get_by_label("Color palette").select_option("custom")
+    expect(page.locator("[data-custom-colors]")).to_be_visible()
+    page.locator("#primary_color").fill("#5a2f40")
+    page.locator("#accent_color").fill("#8a5a20")
+    page.locator("#header_color").fill("#201a1c")
     page.get_by_label("Admin content width").select_option("wide")
     page.get_by_label("Interface density").select_option("compact")
-    assert page.locator("html").get_attribute("data-color-theme") == "clay"
+    page.get_by_label("Corner style").select_option("rounded")
+    page.get_by_label("Text size").select_option("large")
+    page.get_by_label("Panel style").select_option("elevated")
+    page.get_by_label("Kiosk layout").select_option("split")
+    assert page.locator("html").get_attribute("data-color-theme") == "custom"
     assert page.locator("html").get_attribute("data-content-width") == "wide"
     assert page.locator("html").get_attribute("data-interface-density") == "compact"
+    assert page.locator("html").get_attribute("data-corner-style") == "rounded"
+    assert page.locator("html").get_attribute("data-type-scale") == "large"
+    assert page.locator("html").get_attribute("data-surface-style") == "elevated"
+    assert page.locator("html").get_attribute("data-kiosk-layout") == "split"
+    assert page.evaluate(
+        "getComputedStyle(document.documentElement).getPropertyValue('--primary').trim()"
+    ) == "#5a2f40"
     if capture_directory := os.getenv("E2E_CAPTURE_DIR"):
         Path(capture_directory).mkdir(parents=True, exist_ok=True)
         page.screenshot(
             path=str(Path(capture_directory) / "appearance-settings.png"),
             full_page=True,
         )
-    page.get_by_role("button", name="Save appearance").click()
+    page.get_by_role("button", name="Save design").click()
     expect(page.get_by_role("alert")).to_contain_text("Appearance updated")
-    expect(page.locator("html")).to_have_attribute("data-color-theme", "clay")
+    expect(page.locator("html")).to_have_attribute("data-color-theme", "custom")
     page.get_by_role("link", name="Kiosk").click()
-    expect(page.locator("html")).to_have_attribute("data-color-theme", "clay")
+    expect(page.locator("html")).to_have_attribute("data-color-theme", "custom")
+    expect(page.locator("html")).to_have_attribute("data-kiosk-layout", "split")
+    if capture_directory := os.getenv("E2E_CAPTURE_DIR"):
+        page.screenshot(
+            path=str(Path(capture_directory) / "kiosk-split-layout.png"),
+            full_page=True,
+        )
 
 
 def test_mobile_pages_do_not_overflow_viewport(live_server, browser_page):

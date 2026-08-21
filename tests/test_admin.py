@@ -74,24 +74,43 @@ def test_site_appearance_is_validated_saved_and_rendered(app, unlocked_client):
         "/site/alpha/admin/settings",
         data={
             "action": "save_appearance",
-            "color_theme": "clay",
+            "color_theme": "custom",
             "content_width": "wide",
             "interface_density": "compact",
+            "corner_style": "rounded",
+            "type_scale": "large",
+            "surface_style": "elevated",
+            "kiosk_layout": "split",
+            "primary_color": "#5a2f40",
+            "accent_color": "#8a5a20",
+            "header_color": "#201a1c",
         },
     )
     assert response.status_code == 302
     with app.app_context():
         site = Site.query.filter_by(slug="alpha").one()
         assert site.settings["appearance"] == {
-            "color_theme": "clay",
+            "color_theme": "custom",
             "content_width": "wide",
             "interface_density": "compact",
+            "corner_style": "rounded",
+            "type_scale": "large",
+            "surface_style": "elevated",
+            "kiosk_layout": "split",
+            "primary_color": "#5a2f40",
+            "accent_color": "#8a5a20",
+            "header_color": "#201a1c",
         }
 
     kiosk = unlocked_client.get("/site/alpha")
-    assert b'data-color-theme="clay"' in kiosk.data
+    assert b'data-color-theme="custom"' in kiosk.data
     assert b'data-content-width="wide"' in kiosk.data
     assert b'data-interface-density="compact"' in kiosk.data
+    assert b'data-corner-style="rounded"' in kiosk.data
+    assert b'data-type-scale="large"' in kiosk.data
+    assert b'data-surface-style="elevated"' in kiosk.data
+    assert b'data-kiosk-layout="split"' in kiosk.data
+    assert b"--primary: #5a2f40" in kiosk.data
 
 
 def test_site_appearance_rejects_unknown_options(app, unlocked_client):
@@ -105,7 +124,63 @@ def test_site_appearance_rejects_unknown_options(app, unlocked_client):
         },
         follow_redirects=True,
     )
-    assert b"Choose a valid appearance option" in response.data
+    assert b"Choose a valid design option" in response.data
+    with app.app_context():
+        site = Site.query.filter_by(slug="alpha").one()
+        assert "appearance" not in site.settings
+
+
+def test_custom_colors_require_readable_contrast(app, unlocked_client):
+    response = unlocked_client.post(
+        "/site/alpha/admin/settings",
+        data={
+            "action": "save_appearance",
+            "color_theme": "custom",
+            "primary_color": "#fefefe",
+            "accent_color": "#fefefe",
+            "header_color": "#fefefe",
+        },
+        follow_redirects=True,
+    )
+    assert b"Primary color needs more contrast" in response.data
+    with app.app_context():
+        site = Site.query.filter_by(slug="alpha").one()
+        assert "appearance" not in site.settings
+
+
+def test_custom_colors_reject_css_injection(app, unlocked_client):
+    response = unlocked_client.post(
+        "/site/alpha/admin/settings",
+        data={
+            "action": "save_appearance",
+            "color_theme": "custom",
+            "primary_color": "red; background: url(https://example.test)",
+            "accent_color": "#8a5a20",
+            "header_color": "#201a1c",
+        },
+        follow_redirects=True,
+    )
+    assert b"six-digit hexadecimal values" in response.data
+    assert b"example.test" not in response.data
+    with app.app_context():
+        site = Site.query.filter_by(slug="alpha").one()
+        assert "appearance" not in site.settings
+
+
+def test_site_appearance_can_be_reset(app, unlocked_client):
+    with app.app_context():
+        site = Site.query.filter_by(slug="alpha").one()
+        site.settings = {
+            **site.settings,
+            "appearance": {"color_theme": "graphite"},
+        }
+        db.session.commit()
+
+    response = unlocked_client.post(
+        "/site/alpha/admin/settings",
+        data={"action": "save_appearance", "reset_appearance": "1"},
+    )
+    assert response.status_code == 302
     with app.app_context():
         site = Site.query.filter_by(slug="alpha").one()
         assert "appearance" not in site.settings

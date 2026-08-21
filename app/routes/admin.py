@@ -14,7 +14,11 @@ from ..models import Device, DeviceStatus, Site, Transaction, TransactionAction,
 from ..services.appearance import (
     COLOR_THEMES,
     CONTENT_WIDTHS,
+    CORNER_STYLES,
     INTERFACE_DENSITIES,
+    KIOSK_LAYOUTS,
+    SURFACE_STYLES,
+    TYPE_SCALES,
     get_site_appearance,
     validate_site_appearance,
 )
@@ -169,6 +173,10 @@ def settings(site):
             color_themes=COLOR_THEMES,
             content_widths=CONTENT_WIDTHS,
             interface_densities=INTERFACE_DENSITIES,
+            corner_styles=CORNER_STYLES,
+            type_scales=TYPE_SCALES,
+            surface_styles=SURFACE_STYLES,
+            kiosk_layouts=KIOSK_LAYOUTS,
         )
 
     action = request.form.get("action", "")
@@ -191,6 +199,13 @@ def settings(site):
         return redirect(url_for("admin.settings", slug=site.slug))
 
     if action == "save_appearance":
+        if request.form.get("reset_appearance") == "1":
+            values = dict(site.settings or {})
+            values.pop("appearance", None)
+            site.settings = values
+            db.session.commit()
+            flash("Appearance reset to defaults.", "success")
+            return redirect(url_for("admin.settings", slug=site.slug))
         try:
             appearance = validate_site_appearance(request.form)
         except ValueError as exc:
