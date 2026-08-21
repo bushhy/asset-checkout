@@ -20,7 +20,7 @@
 {% if device %}
 <section class="danger-section">
   <h2>Archive device</h2><p>Archived devices disappear from the kiosk and inventory list. Their transaction history is retained.</p>
-  <form method="post" action="{{ url_for('admin.device_archive', slug=site.slug, device_id=device.id) }}" onsubmit="return confirm('Archive this device?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="danger" type="submit">Archive device</button></form>
+  <form method="post" action="{{ url_for('admin.device_archive', slug=site.slug, device_id=device.id) }}" data-confirm="Archive this device?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="danger" type="submit">Archive device</button></form>
 </section>
 {% endif %}
 {% endblock %}

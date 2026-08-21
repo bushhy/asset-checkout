@@ -70,6 +70,8 @@ def check_in(site: Site, barcode: str, returning_employee: str | None = None) ->
     returned_by = normalize_scan(returning_employee or "") or None
     if (site.settings or {}).get("require_employee_on_return", False) and not returned_by:
         raise DeviceOperationError("Enter a valid returning employee number.")
+    if returned_by and len(returned_by) > 80:
+        raise DeviceOperationError("Enter a valid returning employee number.")
     assigned_employee = device.current_employee_number
     changed = db.session.execute(
         update(Device)

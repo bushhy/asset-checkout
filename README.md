@@ -128,6 +128,8 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 cp .env.example .env
+# Replace SESSION_SECRET with: python -c "import secrets; print(secrets.token_urlsafe(48))"
+# For local HTTP only, set SESSION_COOKIE_SECURE=0 in .env
 python -m flask --app run.py init-db
 python -m flask --app run.py create-site
 python -m flask --app run.py run --port 8000
@@ -140,6 +142,8 @@ python -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install -r requirements-dev.txt
 Copy-Item .env.example .env
+# Replace SESSION_SECRET with: python -c "import secrets; print(secrets.token_urlsafe(48))"
+# For local HTTP only, set SESSION_COOKIE_SECURE=0 in .env
 python -m flask --app run.py init-db
 python -m flask --app run.py create-site
 python -m flask --app run.py run --port 8000
@@ -179,7 +183,13 @@ Pull requests and pushes to `main` run the suite on supported Python versions th
 
 ## Docker deployment
 
-Copy `.env.example` to `.env` and replace `SESSION_SECRET` with a long random value. Then run:
+Copy `.env.example` to `.env` and replace `SESSION_SECRET` with a unique random value of at least 32 characters. The application refuses to start with a missing, short, or documented placeholder secret. One way to generate a suitable value is:
+
+```sh
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Then run:
 
 ```sh
 docker compose up --build -d
@@ -192,24 +202,28 @@ For a disposable demo deployment, set `RESET_DEMO_DATA_ON_RELEASE=1` and `DEMO_S
 
 The published application port binds to `127.0.0.1` by default. Place an HTTPS reverse proxy such as Nginx or Caddy on the same host rather than exposing Gunicorn directly to the internet.
 
-For PostgreSQL, provide a URL such as `postgresql://user:password@database/warehouse` as `DATABASE_URL` and make the database reachable from the app container. Schema version migrations should be introduced with Alembic before making post-release model changes; the initial MVP uses `flask init-db` to create its first schema.
+For PostgreSQL, provide a URL such as `postgresql://user:password@database/warehouse` as `DATABASE_URL` and make the database reachable from the app container. Schema version migrations should be introduced with Alembic before making post-release model changes; the initial MVP uses `flask init-db` to create its first schema. <!-- pragma: allowlist secret -->
 
 ## Configuration
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `DATABASE_URL` | `sqlite:///warehouse_kiosk.sqlite3` | SQLAlchemy database URL |
-| `SESSION_SECRET` | development-only value | Signs session and CSRF tokens; must be changed in production |
+| `SESSION_SECRET` | no usable default | Signs session and CSRF tokens; must be a unique random value of at least 32 characters |
 | `DEFAULT_SESSION_TIMEOUT` | `28800` | Unlocked session lifetime in seconds |
 | `KIOSK_RESET_DELAY` | `2500` | Success reset delay in milliseconds |
+| `MAX_CONTENT_LENGTH` | `2097152` | Maximum request or CSV upload size in bytes |
+| `TRUSTED_PROXY_HOPS` | `0` | Number of trusted reverse proxies supplying forwarding headers |
 | `BRAND_NAME` | `Warehouse Device Desk` | Generic interface name |
 | `APP_VERSION` | `development` | Release identifier shown on the admin system-status page |
 | `RESET_DEMO_DATA_ON_RELEASE` | `0` | Set to `1` only for disposable demos that should reset once per release |
 | `DEMO_SITE_SLUG` | `main` | Site reset when demo release cleanup is enabled |
-| `SESSION_COOKIE_SECURE` | `0` | Set to `1` when the browser reaches the app over HTTPS |
+| `SESSION_COOKIE_SECURE` | `1` | Restricts session cookies to HTTPS; set to `0` only for local HTTP development |
 | `PORT` | `8000` | Container listening/published port |
 
-Serve production deployments through HTTPS so session cookies and scanned identifiers are encrypted in transit. The built-in attempt limiter is per application process and appropriate for the default internal MVP; multi-instance public deployments should replace it with a shared limiter such as Redis. Kiosk and admin unlocks use separate session grants and separately rate-limited passwords.
+Serve production deployments through HTTPS so session cookies and scanned identifiers are encrypted in transit. Login throttling is stored in the application database so all workers share the same limit. When a trusted reverse proxy is used, set `TRUSTED_PROXY_HOPS` to the exact number of proxies so throttling uses the correct client address; never enable proxy trust for direct untrusted traffic. Kiosk and admin unlocks use separate session grants and separately rate-limited passwords.
+
+Dynamic responses include no-store cache controls and browser security headers. CSV exports neutralize spreadsheet-formula prefixes, request bodies are size-limited, and device history is scoped to the currently administered site.
 
 Admin unlock also requires a name or operator ID. Administrative device creation, edits, status changes, moves, imports, and archival record that value in transaction metadata. Password changes and the session controls on the settings page increment per-site authorization versions, invalidating previously issued signed-cookie grants without requiring server-side session storage.
 

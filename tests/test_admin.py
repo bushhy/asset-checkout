@@ -7,24 +7,24 @@ from app.models import Device, DeviceStatus, Site, Transaction, TransactionActio
 
 
 def test_admin_requires_secondary_password(client):
-    client.post("/site/alpha/unlock", data={"password": "alpha-pass"})
+    client.post("/site/alpha/unlock", data={"password": "alpha-pass"})  # pragma: allowlist secret
     response = client.get("/site/alpha/admin")
     assert response.status_code == 302
     assert "/site/alpha/admin/unlock" in response.location
     missing_operator = client.post(
-        "/site/alpha/admin/unlock", data={"password": "alpha-admin"}
+        "/site/alpha/admin/unlock", data={"password": "alpha-admin"}  # pragma: allowlist secret
     )
     assert b"Enter your name or operator ID" in missing_operator.data
     wrong = client.post(
         "/site/alpha/admin/unlock",
-        data={"operator_name": "Alex", "password": "alpha-pass"},
+        data={"operator_name": "Alex", "password": "alpha-pass"},  # pragma: allowlist secret
     )
     assert wrong.status_code == 200
     assert b"Incorrect admin password" in wrong.data
     assert client.get("/site/alpha/admin").status_code == 302
     correct = client.post(
         "/site/alpha/admin/unlock",
-        data={"operator_name": "Alex", "password": "alpha-admin"},
+        data={"operator_name": "Alex", "password": "alpha-admin"},  # pragma: allowlist secret
     )
     assert correct.status_code == 302
     assert client.get("/site/alpha/admin").status_code == 200
@@ -66,55 +66,55 @@ def test_site_settings_update_kiosk_behavior(app, unlocked_client):
 
 
 def test_password_rotation_invalidates_sessions(client):
-    client.post("/site/alpha/unlock", data={"password": "alpha-pass"})
+    client.post("/site/alpha/unlock", data={"password": "alpha-pass"})  # pragma: allowlist secret
     client.post(
         "/site/alpha/admin/unlock",
-        data={"operator_name": "Alex", "password": "alpha-admin"},
+        data={"operator_name": "Alex", "password": "alpha-admin"},  # pragma: allowlist secret
     )
     response = client.post(
         "/site/alpha/admin/settings",
         data={
             "action": "rotate_kiosk_password",
-            "current_admin_password": "alpha-admin",
-            "new_password": "new-kiosk-pass",
-            "confirm_password": "new-kiosk-pass",
+            "current_admin_password": "alpha-admin",  # pragma: allowlist secret
+            "new_password": "new-kiosk-pass",  # pragma: allowlist secret
+            "confirm_password": "new-kiosk-pass",  # pragma: allowlist secret
         },
     )
     assert response.status_code == 302
     assert "/site/alpha/unlock" in response.location
     assert client.post(
-        "/site/alpha/unlock", data={"password": "alpha-pass"}
+        "/site/alpha/unlock", data={"password": "alpha-pass"}  # pragma: allowlist secret
     ).status_code == 200
     assert client.post(
-        "/site/alpha/unlock", data={"password": "new-kiosk-pass"}
+        "/site/alpha/unlock", data={"password": "new-kiosk-pass"}  # pragma: allowlist secret
     ).status_code == 302
 
 
 def test_admin_password_rotation_requires_new_password(client):
-    client.post("/site/alpha/unlock", data={"password": "alpha-pass"})
+    client.post("/site/alpha/unlock", data={"password": "alpha-pass"})  # pragma: allowlist secret
     client.post(
         "/site/alpha/admin/unlock",
-        data={"operator_name": "Alex", "password": "alpha-admin"},
+        data={"operator_name": "Alex", "password": "alpha-admin"},  # pragma: allowlist secret
     )
     response = client.post(
         "/site/alpha/admin/settings",
         data={
             "action": "rotate_admin_password",
-            "current_admin_password": "alpha-admin",
-            "new_password": "new-admin-pass",
-            "confirm_password": "new-admin-pass",
+            "current_admin_password": "alpha-admin",  # pragma: allowlist secret
+            "new_password": "new-admin-pass",  # pragma: allowlist secret
+            "confirm_password": "new-admin-pass",  # pragma: allowlist secret
         },
     )
     assert "/site/alpha/admin/unlock" in response.location
     old = client.post(
         "/site/alpha/admin/unlock",
-        data={"operator_name": "Alex", "password": "alpha-admin"},
+        data={"operator_name": "Alex", "password": "alpha-admin"},  # pragma: allowlist secret
     )
     assert old.status_code == 200
     assert b"Incorrect admin password" in old.data
     new = client.post(
         "/site/alpha/admin/unlock",
-        data={"operator_name": "Alex", "password": "new-admin-pass"},
+        data={"operator_name": "Alex", "password": "new-admin-pass"},  # pragma: allowlist secret
     )
     assert new.status_code == 302
 
@@ -143,17 +143,17 @@ def test_logout_all_sessions_invalidates_other_clients(app):
     first = app.test_client()
     second = app.test_client()
     for active_client, operator in ((first, "Alex"), (second, "Morgan")):
-        active_client.post("/site/alpha/unlock", data={"password": "alpha-pass"})
+        active_client.post("/site/alpha/unlock", data={"password": "alpha-pass"})  # pragma: allowlist secret
         active_client.post(
             "/site/alpha/admin/unlock",
-            data={"operator_name": operator, "password": "alpha-admin"},
+            data={"operator_name": operator, "password": "alpha-admin"},  # pragma: allowlist secret
         )
         assert active_client.get("/site/alpha/admin").status_code == 200
     response = first.post(
         "/site/alpha/admin/settings",
         data={
             "action": "logout_all_sessions",
-            "current_admin_password": "alpha-admin",
+            "current_admin_password": "alpha-admin",  # pragma: allowlist secret
         },
     )
     assert "/site/alpha/unlock" in response.location

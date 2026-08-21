@@ -9,12 +9,12 @@ def test_site_requires_unlock(client):
 
 
 def test_wrong_password_does_not_unlock(client):
-    client.post("/site/alpha/unlock", data={"password": "wrong"})
+    client.post("/site/alpha/unlock", data={"password": "wrong"})  # pragma: allowlist secret
     assert client.get("/site/alpha").status_code == 302
 
 
 def test_kiosk_shows_associate_inventory_gauges(client):
-    client.post("/site/alpha/unlock", data={"password": "alpha-pass"})
+    client.post("/site/alpha/unlock", data={"password": "alpha-pass"})  # pragma: allowlist secret
     response = client.get("/site/alpha")
     assert response.status_code == 200
     assert b'aria-label="Available: 1 of 2 devices"' in response.data

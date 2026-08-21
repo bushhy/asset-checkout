@@ -65,6 +65,17 @@ class SiteAdminCredential(db.Model):
     site = db.relationship("Site", back_populates="admin_credential")
 
 
+class AuthAttempt(db.Model):
+    __tablename__ = "auth_attempts"
+    __table_args__ = (
+        Index("ix_auth_attempts_key_time", "key_hash", "attempted_at"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    key_hash = db.Column(db.String(64), nullable=False)
+    attempted_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
 class Device(db.Model):
     __tablename__ = "devices"
     __table_args__ = (

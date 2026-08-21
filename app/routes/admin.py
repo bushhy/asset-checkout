@@ -22,6 +22,8 @@ from ..services.devices import DeviceOperationError, change_status, normalize_sc
 from ..services.metrics import get_site_inventory_metrics, metric_percent
 
 admin_bp = Blueprint("admin", __name__)
+FORM_FIELD_LIMIT = 120
+NOTES_LIMIT = 4000
 
 
 def _operator_metadata(site, **values) -> dict:
@@ -33,6 +35,28 @@ def _admin_password_matches(site, password: str) -> bool:
         site.admin_credential
         and check_password_hash(site.admin_credential.password_hash, password)
     )
+
+
+def _bounded_field(value: str, label: str, limit: int = FORM_FIELD_LIMIT) -> str:
+    normalized = normalize_scan(value)
+    if len(normalized) > limit:
+        raise DeviceOperationError(f"{label} must be {limit} characters or fewer.")
+    return normalized
+
+
+def _bounded_notes(value: str) -> str:
+    notes = (value or "").strip()
+    if len(notes) > NOTES_LIMIT:
+        raise DeviceOperationError(f"Notes must be {NOTES_LIMIT} characters or fewer.")
+    return notes
+
+
+def _spreadsheet_safe(value) -> str:
+    text = "" if value is None else str(value)
+    candidate = text.lstrip(" \t\r\n")
+    if candidate.startswith(("=", "+", "-", "@")):
+        return f"'{text}"
+    return text
 
 
 @admin_bp.get("/site/<slug>/admin")
@@ -238,17 +262,26 @@ def devices(site):
 @admin_access_required
 def device_new(site):
     if request.method == "POST":
-        barcode = normalize_scan(request.form.get("barcode", ""))
-        if not barcode:
-            flash("Barcode is required.", "error")
-        else:
+        try:
+            barcode = _bounded_field(request.form.get("barcode", ""), "Barcode")
+            if not barcode:
+                raise DeviceOperationError("Barcode is required.")
             device = Device(
                 site=site,
                 barcode=barcode,
-                asset_tag=normalize_scan(request.form.get("asset_tag", "")) or None,
-                serial_number=normalize_scan(request.form.get("serial_number", "")) or None,
-                device_type=normalize_scan(request.form.get("device_type", "")) or "Handheld",
-                notes=request.form.get("notes", "").strip() or None,
+                asset_tag=_bounded_field(
+                    request.form.get("asset_tag", ""), "Asset tag"
+                )
+                or None,
+                serial_number=_bounded_field(
+                    request.form.get("serial_number", ""), "Serial number"
+                )
+                or None,
+                device_type=_bounded_field(
+                    request.form.get("device_type", ""), "Device type"
+                )
+                or "Handheld",
+                notes=_bounded_notes(request.form.get("notes", "")) or None,
             )
             db.session.add(device)
             db.session.add(
@@ -259,13 +292,17 @@ def device_new(site):
                     metadata_json=_operator_metadata(site),
                 )
             )
-            try:
-                db.session.commit()
-                flash(f"Device {barcode} added.", "success")
-                return redirect(url_for("admin.devices", slug=site.slug))
-            except IntegrityError:
-                db.session.rollback()
-                flash("That barcode already exists at this site.", "error")
+            db.session.commit()
+            flash(f"Device {barcode} added.", "success")
+            return redirect(url_for("admin.devices", slug=site.slug))
+        except (DeviceOperationError, IntegrityError) as exc:
+            db.session.rollback()
+            message = (
+                str(exc)
+                if not isinstance(exc, IntegrityError)
+                else "That barcode already exists at this site."
+            )
+            flash(message, "error")
     return render_template("admin/device_form.html", site=site, device=None, sites=Site.query.all())
 
 
@@ -282,14 +319,24 @@ def device_edit(site, device_id: int):
                 "device_type": device.device_type,
                 "notes": device.notes,
             }
-            barcode = normalize_scan(request.form.get("barcode", ""))
+            barcode = _bounded_field(request.form.get("barcode", ""), "Barcode")
             if not barcode:
                 raise DeviceOperationError("Barcode is required.")
             device.barcode = barcode
-            device.asset_tag = normalize_scan(request.form.get("asset_tag", "")) or None
-            device.serial_number = normalize_scan(request.form.get("serial_number", "")) or None
-            device.device_type = normalize_scan(request.form.get("device_type", "")) or "Handheld"
-            device.notes = request.form.get("notes", "").strip() or None
+            device.asset_tag = (
+                _bounded_field(request.form.get("asset_tag", ""), "Asset tag") or None
+            )
+            device.serial_number = (
+                _bounded_field(
+                    request.form.get("serial_number", ""), "Serial number"
+                )
+                or None
+            )
+            device.device_type = (
+                _bounded_field(request.form.get("device_type", ""), "Device type")
+                or "Handheld"
+            )
+            device.notes = _bounded_notes(request.form.get("notes", "")) or None
 
             target_status = DeviceStatus[request.form.get("status", device.status.name)]
             change_status(device, target_status, site, get_admin_operator(site))
@@ -368,10 +415,15 @@ def device_archive(site, device_id: int):
 @admin_bp.get("/site/<slug>/admin/devices/<int:device_id>/history")
 @admin_access_required
 def device_history(site, device_id: int):
-    device = Device.query.filter_by(id=device_id).first_or_404()
-    if device.site_id != site.id and not any(tx.site_id == site.id for tx in device.transactions):
-        return ("Not found", 404)
-    return render_template("admin/history.html", site=site, device=device)
+    device = Device.query.filter_by(id=device_id, site_id=site.id).first_or_404()
+    transactions = db.session.scalars(
+        select(Transaction)
+        .where(Transaction.device_id == device.id, Transaction.site_id == site.id)
+        .order_by(Transaction.occurred_at.desc())
+    ).all()
+    return render_template(
+        "admin/history.html", site=site, device=device, transactions=transactions
+    )
 
 
 @admin_bp.get("/site/<slug>/admin/export.csv")
@@ -382,7 +434,14 @@ def export_csv(site):
     writer.writerow(["barcode", "asset_tag", "serial_number", "device_type", "status", "notes"])
     for device in Device.query.filter_by(site_id=site.id, archived_at=None).order_by(Device.barcode):
         writer.writerow(
-            [device.barcode, device.asset_tag or "", device.serial_number or "", device.device_type, device.status.value, device.notes or ""]
+            [
+                _spreadsheet_safe(device.barcode),
+                _spreadsheet_safe(device.asset_tag),
+                _spreadsheet_safe(device.serial_number),
+                _spreadsheet_safe(device.device_type),
+                device.status.value,
+                _spreadsheet_safe(device.notes),
+            ]
         )
     return Response(
         output.getvalue(),
@@ -411,7 +470,9 @@ def import_csv(site):
         )
         added = 0
         for row_number, row in enumerate(reader, start=2):
-            barcode = normalize_scan(row.get("barcode", ""))
+            barcode = _bounded_field(
+                row.get("barcode", ""), f"Row {row_number} barcode"
+            )
             if not barcode:
                 raise ValueError(f"Row {row_number}: barcode is empty.")
             if barcode in existing:
@@ -421,14 +482,24 @@ def import_csv(site):
             if status == DeviceStatus.CHECKED_OUT:
                 raise ValueError(f"Row {row_number}: CHECKED_OUT devices must be processed through the kiosk.")
             device = Device(
-                    site=site,
-                    barcode=barcode,
-                    asset_tag=normalize_scan(row.get("asset_tag", "")) or None,
-                    serial_number=normalize_scan(row.get("serial_number", "")) or None,
-                    device_type=normalize_scan(row.get("device_type", "")) or "Handheld",
-                    status=status,
-                    notes=(row.get("notes") or "").strip() or None,
+                site=site,
+                barcode=barcode,
+                asset_tag=_bounded_field(
+                    row.get("asset_tag", ""), f"Row {row_number} asset tag"
                 )
+                or None,
+                serial_number=_bounded_field(
+                    row.get("serial_number", ""),
+                    f"Row {row_number} serial number",
+                )
+                or None,
+                device_type=_bounded_field(
+                    row.get("device_type", ""), f"Row {row_number} device type"
+                )
+                or "Handheld",
+                status=status,
+                notes=_bounded_notes(row.get("notes", "")) or None,
+            )
             db.session.add(device)
             db.session.add(
                 Transaction(
@@ -444,7 +515,14 @@ def import_csv(site):
             added += 1
         db.session.commit()
         flash(f"Imported {added} devices.", "success")
-    except (UnicodeDecodeError, csv.Error, ValueError, KeyError, IntegrityError) as exc:
+    except (
+        UnicodeDecodeError,
+        csv.Error,
+        ValueError,
+        KeyError,
+        IntegrityError,
+        DeviceOperationError,
+    ) as exc:
         db.session.rollback()
         flash(f"Import failed; no rows were added. {exc}", "error")
         return redirect(url_for("admin.import_csv", slug=site.slug))

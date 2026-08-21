@@ -1,29 +1,52 @@
 from __future__ import annotations
 
-import time
-from collections import defaultdict, deque
+import hashlib
+import hmac
+from datetime import timedelta
 from functools import wraps
 
-from flask import abort, redirect, request, session, url_for
+from flask import abort, current_app, redirect, request, session, url_for
+from sqlalchemy import delete, func, select
 from werkzeug.security import check_password_hash
 
-from ..models import Site, SiteAdminCredential
+from ..extensions import db
+from ..models import AuthAttempt, Site, SiteAdminCredential, utcnow
 
-_attempts: dict[str, deque[float]] = defaultdict(deque)
 MAX_ATTEMPTS = 5
 WINDOW_SECONDS = 60
 
 
 def attempt_key(site: Site, scope: str = "site") -> str:
-    return f"{scope}:{site.id}:{request.remote_addr or 'unknown'}"
+    value = f"{scope}:{site.id}:{request.remote_addr or 'unknown'}".encode()
+    secret = str(current_app.secret_key).encode()
+    return hmac.new(secret, value, hashlib.sha256).hexdigest()
 
 
 def is_rate_limited(site: Site, scope: str = "site") -> bool:
-    now = time.monotonic()
-    bucket = _attempts[attempt_key(site, scope)]
-    while bucket and now - bucket[0] > WINDOW_SECONDS:
-        bucket.popleft()
-    return len(bucket) >= MAX_ATTEMPTS
+    cutoff = utcnow() - timedelta(seconds=WINDOW_SECONDS)
+    count = db.session.scalar(
+        select(func.count())
+        .select_from(AuthAttempt)
+        .where(
+            AuthAttempt.key_hash == attempt_key(site, scope),
+            AuthAttempt.attempted_at >= cutoff,
+        )
+    )
+    return int(count or 0) >= MAX_ATTEMPTS
+
+
+def _record_failed_attempt(site: Site, scope: str) -> None:
+    cutoff = utcnow() - timedelta(seconds=WINDOW_SECONDS)
+    db.session.execute(delete(AuthAttempt).where(AuthAttempt.attempted_at < cutoff))
+    db.session.add(AuthAttempt(key_hash=attempt_key(site, scope)))
+    db.session.commit()
+
+
+def _clear_attempts(site: Site, scope: str) -> None:
+    db.session.execute(
+        delete(AuthAttempt).where(AuthAttempt.key_hash == attempt_key(site, scope))
+    )
+    db.session.commit()
 
 
 def _auth_version(site: Site, scope: str) -> int:
@@ -39,11 +62,10 @@ def _session_map(key: str) -> dict:
 
 
 def authenticate_site(site: Site, password: str) -> bool:
-    key = attempt_key(site)
     if is_rate_limited(site):
         return False
     if check_password_hash(site.password_hash, password):
-        _attempts.pop(key, None)
+        _clear_attempts(site, "site")
         session.permanent = True
         unlocked = set(session.get("unlocked_sites", []))
         unlocked.add(site.slug)
@@ -52,17 +74,16 @@ def authenticate_site(site: Site, password: str) -> bool:
         grants[site.slug] = _auth_version(site, "kiosk")
         session["site_grants"] = grants
         return True
-    _attempts[key].append(time.monotonic())
+    _record_failed_attempt(site, "site")
     return False
 
 
 def authenticate_admin(site: Site, password: str, operator_name: str) -> bool:
-    key = attempt_key(site, "admin")
     if is_rate_limited(site, "admin"):
         return False
     credential = SiteAdminCredential.query.filter_by(site_id=site.id).first()
     if credential and check_password_hash(credential.password_hash, password):
-        _attempts.pop(key, None)
+        _clear_attempts(site, "admin")
         session.permanent = True
         unlocked = set(session.get("admin_sites", []))
         unlocked.add(site.slug)
@@ -74,7 +95,7 @@ def authenticate_admin(site: Site, password: str, operator_name: str) -> bool:
         operators[site.slug] = operator_name
         session["admin_operators"] = operators
         return True
-    _attempts[key].append(time.monotonic())
+    _record_failed_attempt(site, "admin")
     return False
 
 

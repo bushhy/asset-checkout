@@ -14,17 +14,19 @@ def app(tmp_path):
             "TESTING": True,
             "WTF_CSRF_ENABLED": False,
             "SQLALCHEMY_DATABASE_URI": f"sqlite:///{database.as_posix()}",
-            "SECRET_KEY": "test-secret",
+            "SECRET_KEY": "test-secret",  # pragma: allowlist secret
             "APP_VERSION": "test-version",
             "BACKUP_DIRECTORY": str(tmp_path / "backups"),
+            "MAX_CONTENT_LENGTH": 2 * 1024 * 1024,
+            "SESSION_COOKIE_SECURE": True,
         }
     )
     with app.app_context():
         db.create_all()
-        alpha = Site(slug="alpha", display_name="Alpha Site", password_hash=generate_password_hash("alpha-pass"))
-        beta = Site(slug="beta", display_name="Beta Site", password_hash=generate_password_hash("beta-pass"))
-        alpha.admin_credential = SiteAdminCredential(password_hash=generate_password_hash("alpha-admin"))
-        beta.admin_credential = SiteAdminCredential(password_hash=generate_password_hash("beta-admin"))
+        alpha = Site(slug="alpha", display_name="Alpha Site", password_hash=generate_password_hash("alpha-pass"))  # pragma: allowlist secret
+        beta = Site(slug="beta", display_name="Beta Site", password_hash=generate_password_hash("beta-pass"))  # pragma: allowlist secret
+        alpha.admin_credential = SiteAdminCredential(password_hash=generate_password_hash("alpha-admin"))  # pragma: allowlist secret
+        beta.admin_credential = SiteAdminCredential(password_hash=generate_password_hash("beta-admin"))  # pragma: allowlist secret
         db.session.add_all([alpha, beta])
         db.session.flush()
         available = Device(site=alpha, barcode="DEV-001", asset_tag="ASSET-1", serial_number="SERIAL-1")
@@ -50,11 +52,11 @@ def client(app):
 
 @pytest.fixture()
 def unlocked_client(client):
-    response = client.post("/site/alpha/unlock", data={"password": "alpha-pass"})
+    response = client.post("/site/alpha/unlock", data={"password": "alpha-pass"})  # pragma: allowlist secret
     assert response.status_code == 302
     response = client.post(
         "/site/alpha/admin/unlock",
-        data={"operator_name": "Test Operator", "password": "alpha-admin"},
+        data={"operator_name": "Test Operator", "password": "alpha-admin"},  # pragma: allowlist secret
     )
     assert response.status_code == 302
     return client
