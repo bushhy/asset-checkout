@@ -85,7 +85,9 @@ def test_site_can_require_employee_on_return(app, unlocked_client):
         "/api/sites/alpha/checkin", json={"barcode": "DEV-002", "employee_number": "EMP-RETURN"}
     )
     assert returned.json["outcome"] == "CHECKED_IN"
+    assert returned.json["message"] == "DEV-002 checked in by employee EMP-RETURN."
     with app.app_context():
         event = Transaction.query.filter_by(action=TransactionAction.CHECK_IN).one()
-        assert event.employee_number == "EMP-OLD"
+        assert event.employee_number == "EMP-RETURN"
         assert event.metadata_json["returned_by"] == "EMP-RETURN"
+        assert event.metadata_json["assigned_employee"] == "EMP-OLD"

@@ -73,6 +73,7 @@ def check_in(site: Site, barcode: str, returning_employee: str | None = None) ->
     if returned_by and len(returned_by) > 80:
         raise DeviceOperationError("Enter a valid returning employee number.")
     assigned_employee = device.current_employee_number
+    checkin_employee = returned_by or assigned_employee
     changed = db.session.execute(
         update(Device)
         .where(Device.id == device.id, Device.status == DeviceStatus.CHECKED_OUT)
@@ -91,16 +92,26 @@ def check_in(site: Site, barcode: str, returning_employee: str | None = None) ->
         Transaction(
             device=device,
             site_id=site.id,
-            employee_number=assigned_employee,
+            employee_number=checkin_employee,
             action=TransactionAction.CHECK_IN,
-            metadata_json={"returned_by": returned_by} if returned_by else {},
+            metadata_json=(
+                {
+                    "returned_by": returned_by,
+                    "assigned_employee": assigned_employee,
+                }
+                if returned_by
+                else {}
+            ),
         )
     )
     db.session.commit()
     db.session.refresh(device)
-    return KioskResult(
-        "CHECKED_IN", f"{device.barcode} checked in from employee {assigned_employee}.", device
+    message = (
+        f"{device.barcode} checked in by employee {returned_by}."
+        if returned_by
+        else f"{device.barcode} checked in from employee {assigned_employee}."
     )
+    return KioskResult("CHECKED_IN", message, device)
 
 
 def check_out(site: Site, barcode: str, employee_number: str) -> KioskResult:
