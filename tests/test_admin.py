@@ -34,12 +34,19 @@ def test_dashboard_and_search(unlocked_client):
     dashboard = unlocked_client.get("/site/alpha/admin")
     assert dashboard.status_code == 200
     assert b"Site status" in dashboard.data
+    assert b"Lock admin" in dashboard.data
     assert b"Total devices available" in dashboard.data
     assert b"Total devices checked out" in dashboard.data
     assert b"Devices not checked in for 24 hours" in dashboard.data
     search = unlocked_client.get("/site/alpha/admin/devices?q=SERIAL-1")
     assert b"DEV-001" in search.data
     assert b"DEV-002" not in search.data
+
+
+def test_favicon_has_a_browser_compatible_fallback(client):
+    response = client.get("/favicon.ico", follow_redirects=True)
+    assert response.status_code == 200
+    assert response.mimetype == "image/svg+xml"
 
 
 def test_site_settings_update_kiosk_behavior(app, unlocked_client):

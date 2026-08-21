@@ -10,13 +10,15 @@
     <a class="{% if request.endpoint in ['admin.devices', 'admin.device_new', 'admin.device_edit', 'admin.device_history', 'admin.import_csv'] %}active{% endif %}" href="{{ url_for('admin.devices', slug=site.slug) }}">Devices</a>
     <a class="{% if request.endpoint == 'admin.exceptions' %}active{% endif %}" href="{{ url_for('admin.exceptions', slug=site.slug) }}">Exceptions</a>
     <a class="{% if request.endpoint in ['admin.settings', 'admin.system_status'] %}active{% endif %}" href="{{ url_for('admin.settings', slug=site.slug) }}">Settings</a>
-    <form action="{{ url_for('auth.admin_lock', slug=site.slug) }}" method="post">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="admin-lock" type="submit">Lock admin</button>
-    </form>
   </nav>
 </header>
-<div class="operator-bar">Signed in as <strong>{{ admin_operator(site) }}</strong></div>
+<div class="operator-bar">
+  <span>Signed in as <strong>{{ admin_operator(site) }}</strong></span>
+  <form action="{{ url_for('auth.admin_lock', slug=site.slug) }}" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="operator-lock" type="submit">Lock admin</button>
+  </form>
+</div>
 <main class="admin-content">
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% for category, message in messages %}<div class="notice {{ category }}" role="alert">{{ message }}</div>{% endfor %}
