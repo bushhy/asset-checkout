@@ -186,6 +186,8 @@ docker compose exec app flask --app run.py create-site
 
 The Compose file stores SQLite data in the named `kiosk_data` volume. It does not load demo data. Back up that volume or the database file regularly.
 
+For a disposable demo deployment, set `RESET_DEMO_DATA_ON_RELEASE=1` and `DEMO_SITE_SLUG` in `.env`. On the first container start for each new `APP_VERSION`, every active device at that site is returned to `AVAILABLE`, checkout assignments are cleared, and the site's activity records are deleted. Restarting the same release does not reset the data again. Use a unique `APP_VERSION` for every deployed commit.
+
 The published application port binds to `127.0.0.1` by default. Place an HTTPS reverse proxy such as Nginx or Caddy on the same host rather than exposing Gunicorn directly to the internet.
 
 For PostgreSQL, provide a URL such as `postgresql://user:password@database/warehouse` as `DATABASE_URL` and make the database reachable from the app container. Schema version migrations should be introduced with Alembic before making post-release model changes; the initial MVP uses `flask init-db` to create its first schema.
@@ -200,6 +202,8 @@ For PostgreSQL, provide a URL such as `postgresql://user:password@database/wareh
 | `KIOSK_RESET_DELAY` | `2500` | Success reset delay in milliseconds |
 | `BRAND_NAME` | `Warehouse Device Desk` | Generic interface name |
 | `APP_VERSION` | `development` | Release identifier shown on the admin system-status page |
+| `RESET_DEMO_DATA_ON_RELEASE` | `0` | Set to `1` only for disposable demos that should reset once per release |
+| `DEMO_SITE_SLUG` | `main` | Site reset when demo release cleanup is enabled |
 | `SESSION_COOKIE_SECURE` | `0` | Set to `1` when the browser reaches the app over HTTPS |
 | `PORT` | `8000` | Container listening/published port |
 
