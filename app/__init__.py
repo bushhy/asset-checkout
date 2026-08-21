@@ -127,12 +127,14 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     @app.context_processor
     def global_template_values():
+        from .services.appearance import get_site_appearance
         from .services.auth import get_admin_operator
 
         return {
             "brand_name": app.config["BRAND_NAME"],
             "kiosk_reset_delay": app.config["KIOSK_RESET_DELAY"],
             "admin_operator": get_admin_operator,
+            "site_appearance": get_site_appearance,
         }
 
     return app

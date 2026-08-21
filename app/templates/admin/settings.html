@@ -1,10 +1,49 @@
 {% extends "admin/base.html" %}
 {% block title %}Settings · {{ site.display_name }}{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='js/theme.js') }}" defer></script>{% endblock %}
 {% block admin_body %}
 <div class="page-heading">
-  <div><h1>Settings</h1><p>Site behavior, passwords, and active sessions.</p></div>
+  <div><h1>Settings</h1><p>Appearance, site behavior, passwords, and active sessions.</p></div>
   <a class="button secondary" href="{{ url_for('admin.system_status', slug=site.slug) }}">System status</a>
 </div>
+
+<section class="settings-section appearance-settings">
+  <h2>Appearance</h2>
+  <form class="record-form appearance-form" method="post" data-appearance-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="save_appearance">
+    <div class="form-grid appearance-options">
+      <div>
+        <label for="color_theme">Color theme</label>
+        <select id="color_theme" name="color_theme">
+          {% for value, label in color_themes.items() %}<option value="{{ value }}" {% if appearance.color_theme == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="content_width">Admin content width</label>
+        <select id="content_width" name="content_width">
+          {% for value, label in content_widths.items() %}<option value="{{ value }}" {% if appearance.content_width == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="interface_density">Interface density</label>
+        <select id="interface_density" name="interface_density">
+          {% for value, label in interface_densities.items() %}<option value="{{ value }}" {% if appearance.interface_density == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="appearance-preview" aria-label="Theme preview">
+      <div class="appearance-preview-header"><strong>{{ brand_name }}</strong><span>{{ site.display_name }}</span></div>
+      <div class="appearance-preview-content">
+        <h3>Inventory</h3>
+        <p>Preview text and controls for this site.</p>
+        <div class="appearance-preview-actions"><button type="button">Primary action</button><button class="button secondary" type="button">Secondary</button></div>
+      </div>
+    </div>
+    <p class="field-note">These choices apply to this site's unlock, kiosk, and admin pages.</p>
+    <div class="form-actions"><button type="submit">Save appearance</button></div>
+  </form>
+</section>
 
 <section class="settings-section">
   <h2>Site behavior</h2>

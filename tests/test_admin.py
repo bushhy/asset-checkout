@@ -65,6 +65,52 @@ def test_site_settings_update_kiosk_behavior(app, unlocked_client):
         assert site.settings["require_employee_on_return"] is True
 
 
+def test_site_appearance_is_validated_saved_and_rendered(app, unlocked_client):
+    settings_page = unlocked_client.get("/site/alpha/admin/settings")
+    assert b'data-color-theme="forest"' in settings_page.data
+    assert b'<option value="forest" selected' in settings_page.data
+
+    response = unlocked_client.post(
+        "/site/alpha/admin/settings",
+        data={
+            "action": "save_appearance",
+            "color_theme": "clay",
+            "content_width": "wide",
+            "interface_density": "compact",
+        },
+    )
+    assert response.status_code == 302
+    with app.app_context():
+        site = Site.query.filter_by(slug="alpha").one()
+        assert site.settings["appearance"] == {
+            "color_theme": "clay",
+            "content_width": "wide",
+            "interface_density": "compact",
+        }
+
+    kiosk = unlocked_client.get("/site/alpha")
+    assert b'data-color-theme="clay"' in kiosk.data
+    assert b'data-content-width="wide"' in kiosk.data
+    assert b'data-interface-density="compact"' in kiosk.data
+
+
+def test_site_appearance_rejects_unknown_options(app, unlocked_client):
+    response = unlocked_client.post(
+        "/site/alpha/admin/settings",
+        data={
+            "action": "save_appearance",
+            "color_theme": "custom-css",
+            "content_width": "wide",
+            "interface_density": "compact",
+        },
+        follow_redirects=True,
+    )
+    assert b"Choose a valid appearance option" in response.data
+    with app.app_context():
+        site = Site.query.filter_by(slug="alpha").one()
+        assert "appearance" not in site.settings
+
+
 def test_password_rotation_invalidates_sessions(client):
     client.post("/site/alpha/unlock", data={"password": "alpha-pass"})  # pragma: allowlist secret
     client.post(

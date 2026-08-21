@@ -1,6 +1,7 @@
 import os
 import re
 import threading
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
@@ -109,6 +110,25 @@ def test_checkout_return_admin_edit_and_csv_import(live_server, browser_page):
     expect(page.get_by_role("alert")).to_contain_text("Imported 1 devices")
     expect(page.get_by_role("link", name="BROWSER-NEW", exact=True)).to_be_visible()
 
+    page.get_by_role("link", name="Settings").click()
+    page.get_by_label("Color theme").select_option("clay")
+    page.get_by_label("Admin content width").select_option("wide")
+    page.get_by_label("Interface density").select_option("compact")
+    assert page.locator("html").get_attribute("data-color-theme") == "clay"
+    assert page.locator("html").get_attribute("data-content-width") == "wide"
+    assert page.locator("html").get_attribute("data-interface-density") == "compact"
+    if capture_directory := os.getenv("E2E_CAPTURE_DIR"):
+        Path(capture_directory).mkdir(parents=True, exist_ok=True)
+        page.screenshot(
+            path=str(Path(capture_directory) / "appearance-settings.png"),
+            full_page=True,
+        )
+    page.get_by_role("button", name="Save appearance").click()
+    expect(page.get_by_role("alert")).to_contain_text("Appearance updated")
+    expect(page.locator("html")).to_have_attribute("data-color-theme", "clay")
+    page.get_by_role("link", name="Kiosk").click()
+    expect(page.locator("html")).to_have_attribute("data-color-theme", "clay")
+
 
 def test_mobile_pages_do_not_overflow_viewport(live_server, browser_page):
     page = browser_page
@@ -132,3 +152,11 @@ def test_mobile_pages_do_not_overflow_viewport(live_server, browser_page):
             "document.documentElement.scrollWidth - window.innerWidth"
         )
         assert overflow <= 1, f"{path} overflows the mobile viewport by {overflow}px"
+        if path.endswith("/settings") and (
+            capture_directory := os.getenv("E2E_CAPTURE_DIR")
+        ):
+            Path(capture_directory).mkdir(parents=True, exist_ok=True)
+            page.screenshot(
+                path=str(Path(capture_directory) / "appearance-settings-mobile.png"),
+                full_page=True,
+            )

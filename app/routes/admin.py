@@ -11,6 +11,13 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from ..extensions import db
 from ..models import Device, DeviceStatus, Site, Transaction, TransactionAction, utcnow
+from ..services.appearance import (
+    COLOR_THEMES,
+    CONTENT_WIDTHS,
+    INTERFACE_DENSITIES,
+    get_site_appearance,
+    validate_site_appearance,
+)
 from ..services.auth import (
     admin_access_required,
     get_admin_operator,
@@ -155,7 +162,14 @@ def system_status(site):
 @admin_access_required
 def settings(site):
     if request.method == "GET":
-        return render_template("admin/settings.html", site=site)
+        return render_template(
+            "admin/settings.html",
+            site=site,
+            appearance=get_site_appearance(site),
+            color_themes=COLOR_THEMES,
+            content_widths=CONTENT_WIDTHS,
+            interface_densities=INTERFACE_DENSITIES,
+        )
 
     action = request.form.get("action", "")
     if action == "save_site_settings":
@@ -174,6 +188,19 @@ def settings(site):
         site.settings = values
         db.session.commit()
         flash("Site settings updated.", "success")
+        return redirect(url_for("admin.settings", slug=site.slug))
+
+    if action == "save_appearance":
+        try:
+            appearance = validate_site_appearance(request.form)
+        except ValueError as exc:
+            flash(str(exc), "error")
+            return redirect(url_for("admin.settings", slug=site.slug))
+        values = dict(site.settings or {})
+        values["appearance"] = appearance
+        site.settings = values
+        db.session.commit()
+        flash("Appearance updated.", "success")
         return redirect(url_for("admin.settings", slug=site.slug))
 
     current_password = request.form.get("current_admin_password", "")

@@ -15,6 +15,7 @@ Live demo: [asset-demo.bushhy.dev/site/main](https://asset-demo.bushhy.dev/site/
 - Named operator attribution for administrative inventory actions
 - In-app kiosk/admin password rotation and site-wide session revocation
 - Configurable return capture and overdue thresholds per site
+- Per-site color theme, admin content width, and interface density controls
 - A focused exception queue for overdue, missing, and out-of-service devices
 - Admin-only runtime, database, backup, and disk diagnostics
 - Site-level availability graphs for available, checked-out, and 24-hour overdue devices
@@ -63,7 +64,7 @@ migrations/            versioned Alembic database schema changes
 
 ## Data model
 
-`sites` stores a stable slug, display name, adaptive kiosk password hash, active flag, and JSON settings. `site_admin_credentials` stores a separate adaptive admin password hash in a one-to-one record, allowing existing databases to add admin protection without altering the sites table. The initial settings are `require_employee_on_return` (default `false`) and `overdue_hours` (default `24`). `devices` stores the current operational snapshot: identifiers, owning site, status, current employee, checkout time, notes, and archive time. A database check constraint requires assignment fields exactly when status is `CHECKED_OUT`.
+`sites` stores a stable slug, display name, adaptive kiosk password hash, active flag, and JSON settings. `site_admin_credentials` stores a separate adaptive admin password hash in a one-to-one record, allowing existing databases to add admin protection without altering the sites table. Site settings include return capture, overdue thresholds, and validated appearance preferences for color, content width, and interface density. `devices` stores the current operational snapshot: identifiers, owning site, status, current employee, checkout time, notes, and archive time. A database check constraint requires assignment fields exactly when status is `CHECKED_OUT`.
 
 `transactions` is append-only application data. Every checkout, check-in, status change, and site move inserts a new row. Kiosk state updates and transaction inserts commit atomically. Conditional status updates ensure duplicate scanner requests cannot both succeed. Device archival never deletes its history.
 
