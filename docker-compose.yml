@@ -2,7 +2,7 @@ services:
   app:
     build: .
     ports:
-      - "${PORT:-8000}:8000"
+      - "127.0.0.1:${PORT:-8000}:8000"
     environment:
       DATABASE_URL: sqlite:////data/warehouse_kiosk.sqlite3
       SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}

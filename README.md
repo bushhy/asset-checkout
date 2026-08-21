@@ -177,6 +177,8 @@ docker compose exec app flask --app run.py create-site
 
 The Compose file stores SQLite data in the named `kiosk_data` volume. It does not load demo data. Back up that volume or the database file regularly.
 
+The published application port binds to `127.0.0.1` by default. Place an HTTPS reverse proxy such as Nginx or Caddy on the same host rather than exposing Gunicorn directly to the internet.
+
 For PostgreSQL, provide a URL such as `postgresql://user:password@database/warehouse` as `DATABASE_URL` and make the database reachable from the app container. Schema version migrations should be introduced with Alembic before making post-release model changes; the initial MVP uses `flask init-db` to create its first schema.
 
 ## Configuration
